@@ -5,7 +5,7 @@ batch_size_liters: 19
 brew_date: "2026-09-05"
 bottle_date: "2026-09-20"
 status: "ready"  # planned | fermenting | conditioning | ready | archived
-show_body: true
+show_body: false
 body_position: top
 
 og: 1.0544
@@ -16,7 +16,7 @@ srm: 6
 
 fermentation:
   temp_celsius: 19
-  duration_days: 14
+  duration_days: 15
 
 ingredients:
   malts:
@@ -65,6 +65,22 @@ cost:
   total_krw: null
   breakdown: []
 
+gravity_readings:
+  - day: 0
+    date: "09-05"
+    sg: 1.0544
+    note: 양조일
+  - day: 15
+    date: "09-20"
+    sg: 1.012
+    note: 병입일 (블렌딩 전)
+
+brew_notes: >-
+  일본 칵테일 조엽수림(照葉樹林, 말차 리큐르 + 우롱차)을 맥주로 옮긴 배치.
+  Sleeman Cream Ale Clone을 베이스로 5분 캐스케이드만 뺐다.
+  병입일에 베이스 맥주 약 15.9 L에 Hermes 말차 리큐르 407 mL, 우롱 냉침액 2.25 L, 알룰로오스 용액 450 mL를 섞어 약 19 L를 병입했다.
+  ABV는 베이스 맥주 도수 5.57%에 리큐르 알코올과 희석을 반영해 계산한 값이다.
+
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/24005/sleeman-cream-ale-clone
 source_label: Brewer's Friend — Sleeman Cream Ale Clone (베이스 레시피)
 
@@ -76,49 +92,50 @@ tags:
   - experimental
 ---
 
-## 26.09.05 양조일
+26.09.05 양조일
 
-### Milling
+#### Milling
 * 테이프 없는 쪽으로 끝에 넣고 돌리기 -> 왔다갔다 * 2
 
-### Mashing
+#### Mashing
 * No Sparging으로 결정 -> 28.4 + 5.5(몰트양) = 34L pre-batch
 
 > 당화용수 조절
->
-> - pH 5.74 (보통 5.4~5.8 정도 범위 내 권장, 효소 활성화가 잘 되는 범위)
-> - **Calcium chloride 1.7 g**
->   - Cl: 17.8 + (1.7 × 14.2) = 17.8 + 24.1 = 41.9 ppm ✓
->   - Ca 기여: +13.6 ppm
-> - **Gypsum (calcium sulfate) 1.8 g**
->   - SO₄: 12 + (1.8 × 16.4) = 12 + 29.5 = 41.5 ppm ✓
->   - Ca 기여: +12.3 ppm
-> - **Reference:**
->   - 현재 농도
->     - 경도 : 59, pH : 7.2, 염소이온 : 17.8, 황산이온 : 12, 나트륨 : 8.83, 마그네슘 : 4.41, 칼슘 : 21.8
->     - https://cafe.naver.com/f-e/cafes/28905409/articles/4352?menuid=21&referrerAllArticles=false
->   - 목표 농도: 구글 water profile for cream ale 검색
->     - Calcium (Ca): 40 – 50 ppm
->     - Magnesium (Mg): 0 – 10 ppm
->     - Sodium (Na): 0 – 10 ppm
->     - Chloride (Cl): 40 – 50 ppm (enhances a soft, full malt perception)
->     - Sulfate (SO4): 40 – 50 ppm (enhances a clean crispness without sharp bitterness)
->     - Bicarbonate (HCO3): Low / < 50 ppm (to prevent a harsh alkaline taste on a light grain bill)
+> 	- pH 5.74 (보통 5.4~5.8 정도 범위 내 권장, 효소 활성화가 잘 되는 범위)
+	**Calcium chloride 1.7 g**
+	- Cl: 17.8 + (1.7 × 14.2) = 17.8 + 24.1 = 41.9 ppm ✓
+	- Ca 기여: +13.6 ppm
+	**Gypsum (calcium sulfate) 1.8 g**
+	- SO₄: 12 + (1.8 × 16.4) = 12 + 29.5 = 41.5 ppm ✓
+	- Ca 기여: +12.3 ppm
+	**Reference:**
+	- 현재 농도
+		- 경도 : 59, pH : 7.2, 염소이온 : 17.8, 황산이온 : 12, 나트륨 : 8.83, 마그네슘 : 4.41, 칼슘 : 21.8
+		- https://cafe.naver.com/f-e/cafes/28905409/articles/4352?menuid=21&referrerAllArticles=false
+	- 목표 농도: 구글 water profile for cream ale 검색
+		- Calcium (Ca): 40 – 50 ppm
+		- Magnesium (Mg): 0 – 10 ppm
+		- Sodium (Na): 0 – 10 ppm
+		- Chloride (Cl): 40 – 50 ppm (enhances a soft, full malt perception)
+		- Sulfate (SO4): 40 – 50 ppm (enhances a clean crispness without sharp bitterness)
+		- Bicarbonate (HCO3): Low / < 50 ppm (to prevent a harsh alkaline taste on a light grain bill)
+
 
 * 70.9도에서 몰트 넣어서 67도 유지
 * 80분 매싱
 
-### Lautering
+* 
+#### Lautering
 * 맑아질 때까지 반복
 * 끓임조는 화구에 두고, 5L 비커+매쉬 2쌍으로 번갈아가며 붓는 게 좋을 듯 (처음부터)
 * 매시아웃(76도) 안했는데, 하면 라우터링이 빨라져서 다음부턴 하는게 좋을듯
 
-### Boiling
+#### Boiling
 * Saaz 1oz 넣고 60min boiling
 * 종료 20분 전 발효조 소독 시작 (비브라이트-에탄올-UV-스타산)
 * 종료 5분 전 칠러 스타산 소독해서 넣기
 
-### 발효
+#### 발효
 * 30도 도달 후 발효조로 옮김
 * 밑에 탁한 부분은 버림
 * 칠링 후 30도에서 12.8brix -> 20도 기준 13.4 브릭스, **비중 1.0544**
@@ -127,30 +144,33 @@ tags:
 * 발효조 용량 16.5L
 
 
-### 드라이 에르메싱
+#### 드라이 에르메싱
 * 발효 10일 후, 병입 5일 전인 9월 15일 소마에 모여서,
 	* 페트병의 크림에일 vs. 크림에일+에르메스 비교.
 	* 에르메스 넣는 양 결정 후 넣기
 	* 미리 냉침해온 진한 우롱차 + 알룰로오스 용액의 타이밍과 양 결정
 
+
 Wort + Hermes (40: 1) / Oolong / Allulose
 
-* 1차 시기
-	* 20 / 5.4
-	* 20 / 2.7
-	* 20 / 2.1
-* 2차 시기
-	* **20 / 2.5 / 0.5**
-	* 20 / 3.5 / 0.7
+1차 시기
+20 / 5.4
+20 / 2.7
+20 / 2.1
+
+2차 시기
+**20 / 2.5 / 0.5**
+20 / 3.5 / 0.7
+
+
 
 발효조
+Wort 16.3L
+Hermes 407ml
+Oolong 2.25L
+Allulose 450ml
 
-* Wort 16.3L
-* Hermes 407ml
-* Oolong 2.25L
-* Allulose 450ml
-
-### 병입 (2026-09-20)
+#### 병입 (2026-09-20)
 
 * FG 1.012 (블렌딩 전 베이스 맥주)
 * 최종 약 19 L
