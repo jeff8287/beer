@@ -1,16 +1,16 @@
 ---
 name: "조엽수림 Cream Ale #01"
 style: "Cream Ale"
-batch_size_liters: 23
+batch_size_liters: 19
 brew_date: "2026-09-05"
 bottle_date: "2026-09-20"
 status: "ready"  # planned | fermenting | conditioning | ready | archived
 show_body: true
 body_position: top
 
-og: 1.054
-fg: 1.015
-abv: 5.2
+og: 1.0544
+fg: 1.012
+abv: 5.19
 ibu: 15
 srm: 6
 
@@ -149,6 +149,20 @@ Wort + Hermes (40: 1) / Oolong / Allulose
 * Hermes 407ml
 * Oolong 2.25L
 * Allulose 450ml
+
+### 병입 (2026-09-20)
+
+* FG 1.012 (블렌딩 전 베이스 맥주)
+* 최종 약 19 L
+
+| 구성 | 부피 | 도수 | 에탄올 |
+|---|---|---|---|
+| 베이스 맥주 (1.0544 → 1.012) | 15.9 L | 5.57% | 884 mL |
+| Hermes 말차 리큐르 | 0.41 L | 25% | 102 mL |
+| 우롱 냉침액 + 알룰로오스 용액 | 2.70 L | 0% | 0 mL |
+| **합계** | **19.0 L** | **5.19%** | **986 mL** |
+
+베이스 맥주 부피는 최종 19 L에서 첨가물 3.1 L를 뺀 값이다.
 
 -----------
 
