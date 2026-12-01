@@ -2,13 +2,13 @@
 name: "조엽수림 Cream Ale #01"
 style: "Cream Ale"
 batch_size_liters: 23
-brew_date: ""
-bottle_date: ""
-status: "planned"  # planned | fermenting | conditioning | ready | archived
+brew_date: "2026-09-05"
+bottle_date: "2026-09-20"
+status: "ready"  # planned | fermenting | conditioning | ready | archived
 show_body: true
 body_position: top
 
-og: 1.055
+og: 1.054
 fg: 1.015
 abv: 5.2
 ibu: 15
@@ -52,12 +52,12 @@ ingredients:
       amount: "0~85 g — 리큐르 당 실측치에 따라 결정. 아래 경고 필독"
 
 process:
-  mash_temp_celsius: 66.7
-  mash_duration_min: 60
-  strike_water_liters: 20.1
-  strike_water_temp_celsius: 77.5
-  sparge_water_liters: 14.7
-  sparge_water_temp_celsius: 76.7
+  mash_temp_celsius: 67
+  mash_duration_min: 80
+  strike_water_liters: 34
+  strike_water_temp_celsius: 70.9
+  sparge_water_liters: null
+  sparge_water_temp_celsius: null
   boil_duration_min: 60
   preboil_volume_liters: 28.4
 
@@ -76,19 +76,95 @@ tags:
   - experimental
 ---
 
+## 26.09.05 양조일
+
+### Milling
+* 테이프 없는 쪽으로 끝에 넣고 돌리기 -> 왔다갔다 * 2
+
+### Mashing
+* No Sparging으로 결정 -> 28.4 + 5.5(몰트양) = 34L pre-batch
+
+> 당화용수 조절
+>
+> - pH 5.74 (보통 5.4~5.8 정도 범위 내 권장, 효소 활성화가 잘 되는 범위)
+> - **Calcium chloride 1.7 g**
+>   - Cl: 17.8 + (1.7 × 14.2) = 17.8 + 24.1 = 41.9 ppm ✓
+>   - Ca 기여: +13.6 ppm
+> - **Gypsum (calcium sulfate) 1.8 g**
+>   - SO₄: 12 + (1.8 × 16.4) = 12 + 29.5 = 41.5 ppm ✓
+>   - Ca 기여: +12.3 ppm
+> - **Reference:**
+>   - 현재 농도
+>     - 경도 : 59, pH : 7.2, 염소이온 : 17.8, 황산이온 : 12, 나트륨 : 8.83, 마그네슘 : 4.41, 칼슘 : 21.8
+>     - https://cafe.naver.com/f-e/cafes/28905409/articles/4352?menuid=21&referrerAllArticles=false
+>   - 목표 농도: 구글 water profile for cream ale 검색
+>     - Calcium (Ca): 40 – 50 ppm
+>     - Magnesium (Mg): 0 – 10 ppm
+>     - Sodium (Na): 0 – 10 ppm
+>     - Chloride (Cl): 40 – 50 ppm (enhances a soft, full malt perception)
+>     - Sulfate (SO4): 40 – 50 ppm (enhances a clean crispness without sharp bitterness)
+>     - Bicarbonate (HCO3): Low / < 50 ppm (to prevent a harsh alkaline taste on a light grain bill)
+
+* 70.9도에서 몰트 넣어서 67도 유지
+* 80분 매싱
+
+### Lautering
+* 맑아질 때까지 반복
+* 끓임조는 화구에 두고, 5L 비커+매쉬 2쌍으로 번갈아가며 붓는 게 좋을 듯 (처음부터)
+* 매시아웃(76도) 안했는데, 하면 라우터링이 빨라져서 다음부턴 하는게 좋을듯
+
+### Boiling
+* Saaz 1oz 넣고 60min boiling
+* 종료 20분 전 발효조 소독 시작 (비브라이트-에탄올-UV-스타산)
+* 종료 5분 전 칠러 스타산 소독해서 넣기
+
+### 발효
+* 30도 도달 후 발효조로 옮김
+* 밑에 탁한 부분은 버림
+* 칠링 후 30도에서 12.8brix -> 20도 기준 13.4 브릭스, **비중 1.0544**
+* 1.5리터 페트병 2개에 1L씩 워트와 US-05 0.5g씩 넣고, 한쪽에는 에르메스 25ml 넣음
+	* 내압병뚜껑 완전히 닫고, 조금씩 열어서 뚜둑소리 들릴정도까지만 연다. 병 눌러서 공기 빠져나갈 정도로
+* 발효조 용량 16.5L
+
+
+### 드라이 에르메싱
+* 발효 10일 후, 병입 5일 전인 9월 15일 소마에 모여서,
+	* 페트병의 크림에일 vs. 크림에일+에르메스 비교.
+	* 에르메스 넣는 양 결정 후 넣기
+	* 미리 냉침해온 진한 우롱차 + 알룰로오스 용액의 타이밍과 양 결정
+
+Wort + Hermes (40: 1) / Oolong / Allulose
+
+* 1차 시기
+	* 20 / 5.4
+	* 20 / 2.7
+	* 20 / 2.1
+* 2차 시기
+	* **20 / 2.5 / 0.5**
+	* 20 / 3.5 / 0.7
+
+발효조
+
+* Wort 16.3L
+* Hermes 407ml
+* Oolong 2.25L
+* Allulose 450ml
+
+-----------
+
 일본 칵테일 **조엽수림(照葉樹林)** — 말차 리큐르 + 우롱차 — 을 맥주로 옮긴 배치. 베이스는 Sleeman Cream Ale Clone을 재료·배치 사이즈 그대로 쓰고, 5분 캐스케이드만 뺐다. 말차·우롱 아로마가 어차피 덮기 때문.
 
 ## 최종 스펙
 
-| 항목 | 값 |
-|---|---|
-| 발효조 | 20.8 L |
-| 최종 부피 | **23.0 L** (+ 리큐르 0.5 + 냉침액 1.5 + 알룰로오스 0.22) |
-| OG → 발효 종료 | 1.055 → 1.015 |
-| FG (병입 시 판독값) | **1.021** ← 알룰로오스로 부풀려진 값 |
-| ABV | **5.24%** (투입량에 따라 5.11~5.38%) |
-| IBU (Tinseth) | 15.4 |
-| 외관 | 탁한 골드~올리브 · 영구 헤이즈 |
+| 항목            | 값                                             |
+| ------------- | --------------------------------------------- |
+| 발효조           | 20.8 L                                        |
+| 최종 부피         | **23.0 L** (+ 리큐르 0.5 + 냉침액 1.5 + 알룰로오스 0.22) |
+| OG → 발효 종료    | 1.055 → 1.015                                 |
+| FG (병입 시 판독값) | **1.021** ← 알룰로오스로 부풀려진 값                     |
+| ABV           | **5.24%** (투입량에 따라 5.11~5.38%)                |
+| IBU (Tinseth) | 15.4                                          |
+| 외관            | 탁한 골드~올리브 · 영구 헤이즈                            |
 
 > **FG 1.021에 `(OG−FG)×131.25`를 쓰면 4.5%가 나온다. 틀린 값이다.** 알룰로오스는 비중만 올리고 발효되지 않으므로, 도수는 반드시 아래 물질수지로 계산해야 한다.
 
@@ -102,11 +178,11 @@ tags:
 
 리큐르만 넣으면(21.3 L) **5.67%** — 베이스 대비 **+0.47%p**. 그런데 우롱 냉침액이 도로 희석한다:
 
-| 냉침액 ↓ / 알룰로오스 → | 200 g | 350 g | 500 g |
-|---|---|---|---|
-| **1.0 L** | 5.38% | 5.36% | 5.34% |
-| **1.5 L** | 5.26% | **5.24%** | 5.22% |
-| **2.0 L** | 5.15% | 5.13% | 5.11% |
+| 냉침액 ↓ / 알룰로오스 → | 200 g | 350 g     | 500 g |
+| --------------- | ----- | --------- | ----- |
+| **1.0 L**       | 5.38% | 5.36%     | 5.34% |
+| **1.5 L**       | 5.26% | **5.24%** | 5.22% |
+| **2.0 L**       | 5.15% | 5.13%     | 5.11% |
 
 **결론: 도수는 사실상 제자리다.** 리큐르가 올린 만큼 냉침액이 내린다. 도수 레버는 리큐르가 아니라 **냉침액 투입량** 하나뿐이다. (알룰로오스는 0.02%p 단위로만 움직인다.)
 
