@@ -10,6 +10,7 @@
     "predev": "rm -rf public/photos && cp -r ../photos public/photos",
     "dev": "astro dev",
     "build": "astro build",
+    "postbuild": "node scripts/prune-unused-images.mjs",
     "preview": "astro preview",
     "astro": "astro"
   },
