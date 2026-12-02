@@ -2,19 +2,24 @@
 import { getCollection, render } from 'astro:content';
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import { calcABV, calcIBU, calcSRM, srmToColor } from '../utils/calc';
+import { srmToColor } from '../utils/calc';
 import { ingredientId } from '../utils/ingredients';
 import { loadPhoto } from '../utils/photos';
+import { batchFamilies, batchFamily, recipeStats } from '../utils/recipes';
 
 export async function getStaticPaths() {
   const recipes = await getCollection('recipes');
-  return recipes.map((recipe) => ({
-    params: { slug: recipe.id },
-    props: { recipe },
-  }));
+  const families = batchFamilies(recipes);
+  return recipes.map((recipe) => {
+    const familyStyle = batchFamily(recipe.id)?.style;
+    return {
+      params: { slug: recipe.id },
+      props: { recipe, familyStyle, familySize: familyStyle ? families.get(familyStyle)?.length : undefined },
+    };
+  });
 }
 
-const { recipe } = Astro.props;
+const { recipe, familyStyle, familySize } = Astro.props;
 const d = recipe.data;
 const base = import.meta.env.BASE_URL;
 const { Content } = d.show_body ? await render(recipe) : { Content: null };
@@ -22,9 +27,7 @@ const photos = await Promise.all(
   d.photos.map(async (photo: string) => ({ photo, image: await loadPhoto(photo) })),
 );
 
-const abv = d.abv ?? calcABV(d.og, d.fg);
-const ibu = d.ibu ?? calcIBU(d.ingredients.hops, d.og, d.batch_size_liters);
-const srm = d.srm ?? calcSRM(d.ingredients.malts, d.batch_size_liters);
+const { abv, ibu, srm } = recipeStats(d);
 const srmColor = srm != null ? srmToColor(srm) : null;
 
 const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: number }) => sum + m.weight_kg, 0);
@@ -43,6 +46,9 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       </p>
       {d.brew_day && d.process && (
         <a class="brew-day-link" href={`${base}brew/${recipe.id}/`}>양조 작업표 열기</a>
+      )}
+      {familySize && (
+        <a class="compare-link" href={`${base}compare/${familyStyle}/`}>Compare {familySize} {d.style} batches</a>
       )}
       {d.source_url && (
         <p class="source-link">
@@ -239,9 +245,10 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
   .badge[data-status="conditioning"] { background: #f39c12; }
   .badge[data-status="ready"] { background: #27ae60; }
   .badge[data-status="archived"] { background: #95a5a6; }
-  .brew-day-link {
+  .brew-day-link, .compare-link {
     display: inline-block;
     margin-bottom: 0.5rem;
+    margin-right: 0.5rem;
     padding: 0.4rem 0.8rem;
     border: 1px solid currentColor;
     border-radius: 4px;

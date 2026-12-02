@@ -1,0 +1,362 @@
+---
+import { getCollection, type CollectionEntry } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { srmToColor } from '../../utils/calc';
+import { canonicalIngredient, ingredientId, type IngredientType } from '../../utils/ingredients';
+import { batchFamilies, batchFamily, recipeStats } from '../../utils/recipes';
+
+export async function getStaticPaths() {
+  const families = batchFamilies(await getCollection('recipes'));
+  return [...families].map(([style, batches]) => ({ params: { style }, props: { batches } }));
+}
+
+type Recipe = CollectionEntry<'recipes'>;
+// Amount of each ingredient in one batch. null means the recipe used it without recording the amount.
+type Amounts = Map<string, number | null>;
+type Change = 'none' | 'added' | 'dropped' | 'up' | 'down' | 'changed';
+
+const { batches } = Astro.props as { batches: Recipe[] };
+const base = import.meta.env.BASE_URL;
+const styleName = batches[batches.length - 1].data.style;
+
+const hopUses = [
+  { use: 'boil', label: 'Boil' },
+  { use: 'whirlpool', label: 'Whirlpool' },
+  { use: 'dryhop', label: 'Dry hop' },
+];
+const useLabel = (use: string) => hopUses.find((entry) => entry.use === use)?.label ?? use;
+const notRecorded = 'amount not recorded';
+
+// Malts as % of the grist, hops as g/L of the batch, both grouped by index name.
+const maltAmounts: Amounts[] = [];
+const maltDetails: Map<string, string>[] = [];
+const hopAmounts: Amounts[] = [];
+const hopDetails: Map<string, string>[] = [];
+const useAmounts: Amounts[] = [];
+
+for (const recipe of batches) {
+  const { malts, hops } = recipe.data.ingredients;
+  const liters = recipe.data.batch_size_liters;
+
+  const kgByName = new Map<string, number>();
+  for (const malt of malts) {
+    const name = canonicalIngredient(malt.name);
+    kgByName.set(name, (kgByName.get(name) ?? 0) + malt.weight_kg);
+  }
+  const totalKg = malts.reduce((sum, malt) => sum + malt.weight_kg, 0);
+  const malt: Amounts = new Map();
+  const maltDetail = new Map<string, string>();
+  for (const [name, kg] of kgByName) {
+    malt.set(name, kg > 0 ? (kg / totalKg) * 100 : null);
+    maltDetail.set(name, kg > 0 ? `${Number(kg.toFixed(3))} kg` : notRecorded);
+  }
+  maltAmounts.push(malt);
+  maltDetails.push(maltDetail);
+
+  const gramsByHop = new Map<string, Map<string, number>>();
+  for (const hop of hops) {
+    const name = canonicalIngredient(hop.name);
+    const gramsByUse = gramsByHop.get(name) ?? new Map<string, number>();
+    gramsByUse.set(hop.use, (gramsByUse.get(hop.use) ?? 0) + hop.weight_g);
+    gramsByHop.set(name, gramsByUse);
+  }
+  const hop: Amounts = new Map();
+  const hopDetail = new Map<string, string>();
+  for (const [name, gramsByUse] of gramsByHop) {
+    const grams = [...gramsByUse.values()].reduce((sum, value) => sum + value, 0);
+    const perUse = [...gramsByUse]
+      .filter(([, value]) => value > 0)
+      .map(([use, value]) => `${useLabel(use)} ${(value / liters).toFixed(1)}`);
+    hop.set(name, grams > 0 ? grams / liters : null);
+    hopDetail.set(name, grams > 0 ? perUse.join(' · ') : notRecorded);
+  }
+  hopAmounts.push(hop);
+  hopDetails.push(hopDetail);
+
+  const use: Amounts = new Map();
+  for (const entry of hopUses) {
+    const additions = hops.filter((addition) => addition.use === entry.use);
+    const grams = additions.reduce((sum, addition) => sum + addition.weight_g, 0);
+    if (additions.length > 0) use.set(entry.use, grams > 0 ? grams / liters : null);
+  }
+  useAmounts.push(use);
+}
+
+// Compares with the previous batch at the precision shown on the page.
+function changeFrom(previous: number | null | undefined, current: number | null | undefined, digits: number): Change {
+  if (current === undefined) return previous === undefined ? 'none' : 'dropped';
+  if (previous === undefined) return 'added';
+  if (previous === null || current === null) return 'none';
+  const difference = Number(current.toFixed(digits)) - Number(previous.toFixed(digits));
+  if (difference > 0) return 'up';
+  return difference < 0 ? 'down' : 'none';
+}
+
+function rowCells(key: string, amounts: Amounts[], details: Map<string, string>[] | undefined, digits: number) {
+  return amounts.map((batch, index) => ({
+    amount: batch.get(key),
+    detail: details?.[index].get(key),
+    change: index === 0 ? 'none' : changeFrom(amounts[index - 1].get(key), batch.get(key), digits),
+  }));
+}
+
+// Largest share first so base malts and main hops lead.
+function namesByLargestAmount(amounts: Amounts[]): string[] {
+  const largest = (name: string) => Math.max(...amounts.map((batch) => batch.get(name) ?? 0));
+  const names = [...new Set(amounts.flatMap((batch) => [...batch.keys()]))];
+  return names.sort((a, b) => largest(b) - largest(a) || a.localeCompare(b));
+}
+
+const maltRows = namesByLargestAmount(maltAmounts).map((name) => ({
+  name,
+  cells: rowCells(name, maltAmounts, maltDetails, 0),
+}));
+const hopRows = namesByLargestAmount(hopAmounts).map((name) => ({
+  name,
+  cells: rowCells(name, hopAmounts, hopDetails, 1),
+}));
+const useRows = hopUses
+  .filter(({ use }) => useAmounts.some((batch) => batch.has(use)))
+  .map(({ use, label }) => ({ name: label, cells: rowCells(use, useAmounts, undefined, 1) }));
+
+const ingredientSections: {
+  title: string;
+  type?: IngredientType;
+  rows: typeof maltRows;
+  format: (value: number) => string;
+}[] = [
+  { title: 'Malts & adjuncts (% of grist)', type: 'malt', rows: maltRows, format: (value) => `${Math.round(value)}%` },
+  { title: 'Hops by use (g/L)', rows: useRows, format: (value) => `${value.toFixed(1)} g/L` },
+  { title: 'Hops (g/L)', type: 'hop', rows: hopRows, format: (value) => `${value.toFixed(1)} g/L` },
+].filter((section) => section.rows.length > 0);
+
+const yeasts = batches.map((recipe) => canonicalIngredient(recipe.data.ingredients.yeast.name));
+// Only a switch between two recorded yeasts counts as a change.
+const yeastChanged = yeasts.map((yeast, index) => index > 0 && Boolean(yeast && yeasts[index - 1]) && yeast !== yeasts[index - 1]);
+
+const changeSummaries = batches.map((_, index) => {
+  const rows = [...maltRows, ...hopRows];
+  const namesWith = (change: Change) => rows.filter((row) => row.cells[index].change === change).map((row) => row.name);
+  return [
+    { label: 'Added', names: namesWith('added') },
+    { label: 'Dropped', names: namesWith('dropped') },
+    { label: 'More', names: namesWith('up') },
+    { label: 'Less', names: namesWith('down') },
+    { label: 'Yeast', names: yeastChanged[index] ? [`${yeasts[index - 1]} → ${yeasts[index]}`] : [] },
+  ].filter((group) => group.names.length > 0);
+});
+
+const stats = batches.map((recipe) => recipeStats(recipe.data));
+const fermentation = batches.map(({ data }) => {
+  const parts = [
+    data.fermentation?.temp_celsius != null ? `${data.fermentation.temp_celsius}°C` : '',
+    data.fermentation?.duration_days != null ? `${data.fermentation.duration_days} days` : '',
+  ];
+  return parts.filter(Boolean).join(' · ') || null;
+});
+const statRows = [
+  { label: 'Batch size', values: batches.map(({ data }) => `${data.batch_size_liters} L`) },
+  { label: 'OG', values: batches.map(({ data }) => data.og) },
+  { label: 'FG', values: batches.map(({ data }) => data.fg) },
+  { label: 'ABV', values: stats.map(({ abv }) => (abv != null ? `${abv}%` : null)) },
+  { label: 'IBU', values: stats.map(({ ibu }) => ibu) },
+];
+const hasTastingNotes = batches.some(({ data }) => data.tasting_notes.trim());
+
+const changeMarks: Record<Change, string> = {
+  none: '',
+  added: 'new',
+  dropped: 'dropped',
+  up: '▲',
+  down: '▼',
+  changed: 'changed',
+};
+const changeTitles: Record<Change, string> = {
+  none: '',
+  added: 'Added since the previous batch',
+  dropped: 'Dropped since the previous batch',
+  up: 'More than the previous batch',
+  down: 'Less than the previous batch',
+  changed: 'Changed since the previous batch',
+};
+---
+
+<Base title={`${styleName} batches`}>
+  <a href={base} class="back">&larr; Back to list</a>
+  <h1>{styleName}</h1>
+  <p class="subtitle">
+    {batches.length} batches side by side. Marks compare each batch with the one before it:
+    <span class="legend added">new</span> added, <span class="legend">dropped</span> removed, ▲▼ more or less.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" class="label-col"></th>
+          {batches.map((recipe) => (
+            <th scope="col">
+              <span class="batch-number">#{String(batchFamily(recipe.id)!.number).padStart(2, '0')}</span>
+              <a href={`${base}${recipe.id}/`}>{recipe.data.name}</a>
+              <span class="batch-date">{recipe.data.brew_date || recipe.data.status}</span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+
+      <tbody>
+        <tr class="group"><th scope="rowgroup" colspan={batches.length + 1}>Numbers</th></tr>
+        {statRows.map((row) => (
+          <tr>
+            <th scope="row">{row.label}</th>
+            {row.values.map((value) => <td>{value ?? <span class="missing">–</span>}</td>)}
+          </tr>
+        ))}
+        <tr>
+          <th scope="row">SRM</th>
+          {stats.map(({ srm }) => (
+            <td>
+              {srm != null ? (
+                <span class="srm"><span class="swatch" style={`background:${srmToColor(srm)}`}></span>{srm}</span>
+              ) : <span class="missing">–</span>}
+            </td>
+          ))}
+        </tr>
+        <tr>
+          <th scope="row">Yeast</th>
+          {yeasts.map((yeast, index) => (
+            <td class:list={[{ changed: yeastChanged[index] }]}>
+              {yeast ? <a href={`${base}ingredients/#${ingredientId('yeast', yeast)}`}>{yeast}</a> : <span class="missing">–</span>}
+              {yeastChanged[index] && <span class="mark" title={changeTitles.changed}>{changeMarks.changed}</span>}
+            </td>
+          ))}
+        </tr>
+        <tr>
+          <th scope="row">Fermentation</th>
+          {fermentation.map((value) => <td>{value ?? <span class="missing">–</span>}</td>)}
+        </tr>
+      </tbody>
+
+      {ingredientSections.map((section) => (
+        <tbody>
+          <tr class="group"><th scope="rowgroup" colspan={batches.length + 1}>{section.title}</th></tr>
+          {section.rows.map((row) => (
+            <tr>
+              <th scope="row">
+                {section.type
+                  ? <a href={`${base}ingredients/#${ingredientId(section.type, row.name)}`}>{row.name}</a>
+                  : row.name}
+              </th>
+              {row.cells.map((cell) => (
+                <td class={cell.change}>
+                  {typeof cell.amount === 'number' && section.format(cell.amount)}
+                  {cell.amount === null && 'used'}
+                  {cell.change !== 'none' && <span class="mark" title={changeTitles[cell.change]}>{changeMarks[cell.change]}</span>}
+                  {cell.detail && <span class="detail">{cell.detail}</span>}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      ))}
+
+      <tbody>
+        <tr class="group"><th scope="rowgroup" colspan={batches.length + 1}>Changes from the previous batch</th></tr>
+        <tr>
+          <th scope="row">Ingredients</th>
+          {changeSummaries.map((groups, index) => (
+            <td>
+              {index === 0 && <span class="missing">first batch</span>}
+              {index > 0 && groups.length === 0 && <span class="missing">no ingredient changes</span>}
+              {groups.map((group) => (
+                <p class="change-group"><strong>{group.label}</strong> {group.names.join(', ')}</p>
+              ))}
+            </td>
+          ))}
+        </tr>
+        {hasTastingNotes && (
+          <tr>
+            <th scope="row">Tasting notes</th>
+            {batches.map(({ data }) => <td class="notes">{data.tasting_notes || <span class="missing">–</span>}</td>)}
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</Base>
+
+<style>
+  .back {
+    display: inline-block;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+  }
+  h1 { font-size: 2rem; color: #8b4513; }
+  .subtitle { color: #555; margin-bottom: 1.5rem; }
+  .legend.added { color: #8b4513; font-weight: 700; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    border-collapse: collapse;
+    min-width: 100%;
+    font-size: 0.95rem;
+  }
+  th, td {
+    padding: 0.45rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid #eee;
+  }
+  thead th {
+    min-width: 11rem;
+    border-bottom: 2px solid #d4a574;
+    font-weight: 600;
+  }
+  thead th a { display: block; text-decoration: none; }
+  .batch-number { display: block; font-size: 0.8rem; color: #555; }
+  .batch-date { display: block; font-size: 0.85rem; font-weight: 400; color: #555; }
+  tbody th[scope='row'] {
+    font-weight: 600;
+    color: #333;
+    white-space: nowrap;
+  }
+  tbody th[scope='row'] a { text-decoration: none; }
+  /* Keep the row labels visible while scrolling sideways on narrow screens. */
+  .label-col, tbody th[scope='row'] {
+    position: sticky;
+    left: 0;
+    background: #faf9f6;
+  }
+  .group th {
+    padding-top: 1.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #8b4513;
+    border-bottom: 1px solid #e0d5c7;
+  }
+  .detail {
+    display: block;
+    font-size: 0.8rem;
+    color: #555;
+  }
+  .mark {
+    margin-left: 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #8b4513;
+  }
+  td.added, td.changed { background: #fff3dc; }
+  td.dropped .mark { margin-left: 0; color: #555; font-weight: 400; font-style: italic; }
+  .missing { color: #777; }
+  .srm { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .swatch {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 3px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+  }
+  .change-group { font-size: 0.85rem; margin-bottom: 0.25rem; }
+  .change-group strong { color: #8b4513; }
+  .notes { font-size: 0.85rem; max-width: 18rem; }
+</style>
