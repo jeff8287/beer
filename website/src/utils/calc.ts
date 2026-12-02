@@ -74,11 +74,15 @@ export function calcPreBoilGravity(
   return Math.round((1 + preBoilPoints / 1000) * 1000) / 1000;
 }
 
+export function sgToPlato(sg: number): number {
+  return -616.868 + 1111.14 * sg - 630.272 * sg * sg + 135.997 * sg * sg * sg;
+}
+
 /** 칼로리 per 12oz (355ml) — Daniels/Hall 공식 */
 export function calcCalories(og: number | null, fg: number | null): number | null {
   if (og == null || fg == null) return null;
-  const ogPlato = (-1 * 616.868 + 1111.14 * og - 630.272 * og * og + 135.997 * og * og * og);
-  const fgPlato = (-1 * 616.868 + 1111.14 * fg - 630.272 * fg * fg + 135.997 * fg * fg * fg);
+  const ogPlato = sgToPlato(og);
+  const fgPlato = sgToPlato(fg);
   const realExtract = 0.1808 * ogPlato + 0.8192 * fgPlato;
   const abw = (ogPlato - realExtract) / (2.0665 - 0.010665 * ogPlato);
   const calories = ((6.9 * abw + 4.0 * (realExtract - 0.1)) * fg * 3.55);
@@ -88,8 +92,8 @@ export function calcCalories(og: number | null, fg: number | null): number | nul
 /** 탄수화물 per 12oz (g) */
 export function calcCarbs(og: number | null, fg: number | null): number | null {
   if (og == null || fg == null) return null;
-  const ogPlato = (-1 * 616.868 + 1111.14 * og - 630.272 * og * og + 135.997 * og * og * og);
-  const fgPlato = (-1 * 616.868 + 1111.14 * fg - 630.272 * fg * fg + 135.997 * fg * fg * fg);
+  const ogPlato = sgToPlato(og);
+  const fgPlato = sgToPlato(fg);
   const realExtract = 0.1808 * ogPlato + 0.8192 * fgPlato;
   return Math.round((realExtract - 0.1) * fg * 3.55 * 10) / 10;
 }

@@ -35,6 +35,9 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
         <span>{d.style}</span>
         <span>{d.batch_size_liters}L</span>
       </p>
+      {d.brew_day && d.process && (
+        <a class="brew-day-link" href={`${base}brew/${recipe.id}/`}>양조 작업표 열기</a>
+      )}
       {d.source_url && (
         <p class="source-link">
           📖 <strong>원본 레시피:</strong>{' '}
@@ -223,6 +226,16 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
   .badge[data-status="conditioning"] { background: #f39c12; }
   .badge[data-status="ready"] { background: #27ae60; }
   .badge[data-status="archived"] { background: #95a5a6; }
+  .brew-day-link {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    color: #00535a;
+    font-weight: 700;
+    text-decoration: none;
+  }
   .source-link {
     background: #fff8e7;
     border-left: 4px solid #d4a574;

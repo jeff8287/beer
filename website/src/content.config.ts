@@ -20,13 +20,20 @@ const recipes = defineCollection({
       duration_days: z.number().nullable(),
     }).optional(),
     ingredients: z.object({
-      malts: z.array(z.object({ name: z.string(), weight_kg: z.number(), lovibond: z.number().optional() })),
+      malts: z.array(z.object({
+        name: z.string(),
+        weight_kg: z.number(),
+        lovibond: z.number().optional(),
+        ppg: z.number().nonnegative().optional(),
+        diastatic_power_lintner: z.number().nonnegative().optional(),
+      })),
       hops: z.array(z.object({
         name: z.string(),
         weight_g: z.number(),
         time_min: z.number(),
         use: z.string(),
         alpha_acid_pct: z.number().optional(),
+        ibu: z.number().nonnegative().nullish(),
       })),
       yeast: z.object({ name: z.string(), amount: z.string() }),
       other: z.array(z.any()).optional().default([]),
@@ -40,6 +47,36 @@ const recipes = defineCollection({
       sparge_water_temp_celsius: z.number().nullable(),
       boil_duration_min: z.number(),
       preboil_volume_liters: z.number().nullable(),
+    }).optional(),
+    brew_day: z.object({
+      brewers_friend: z.object({
+        srm: z.number().nonnegative(),
+        fermentation: z.object({ og: z.number(), fg: z.number(), abv: z.number() }).optional(),
+      }).optional(),
+      preboil_gravity: z.number(),
+      postboil_volume_liters: z.number().positive(),
+      mash_temp_range: z.tuple([z.number(), z.number()]).optional(),
+      mash_ph_range: z.tuple([z.number(), z.number()]),
+      mash_check_min: z.number().int().positive().optional(),
+      mash_out: z.object({
+        temp_celsius: z.number(),
+        duration_min: z.number().int().positive(),
+      }).optional(),
+      no_sparge: z.object({
+        water_liters: z.number().positive(),
+        strike_temp_celsius: z.number(),
+        calcium_chloride_dihydrate_g: z.number().nonnegative(),
+        gypsum_g: z.number().nonnegative(),
+        source_water: z.object({
+          calcium_ppm: z.number().nonnegative(),
+          chloride_ppm: z.number().nonnegative(),
+          sulfate_ppm: z.number().nonnegative(),
+        }),
+        low_ph_baking_soda_step_g: z.number().positive().optional(),
+      }).optional(),
+      fermentation_temp_range: z.tuple([z.number(), z.number()]),
+      whirlpool_temp_range: z.tuple([z.number(), z.number()]).optional(),
+      dry_hop_days: z.number().int().positive().optional(),
     }).optional(),
     cost: z.object({
       total_krw: z.number().nullable(),
