@@ -1,0 +1,222 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { canonicalIngredient, ingredientId, type IngredientType } from '../utils/ingredients';
+import { compareRecipes } from '../utils/recipes';
+
+interface Usage {
+  slug: string;
+  batch: string;
+  brewDate: string;
+  status: string;
+  listedAs: string[];
+  amount: string;
+  detail: string;
+}
+
+interface Entry {
+  id: string;
+  name: string;
+  usages: Usage[];
+}
+
+const base = import.meta.env.BASE_URL;
+const recipes = (await getCollection('recipes')).sort(compareRecipes);
+const entriesByType: Record<IngredientType, Map<string, Entry>> = {
+  hop: new Map(),
+  malt: new Map(),
+  yeast: new Map(),
+};
+
+function addUsage(type: IngredientType, name: string, usage: Usage) {
+  const entry = entriesByType[type].get(name) ?? { id: ingredientId(type, name), name, usages: [] };
+  entry.usages.push(usage);
+  entriesByType[type].set(name, entry);
+}
+
+// One recipe can list the same ingredient under several spellings or additions.
+function groupByIndexName<T extends { name: string }>(items: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const name = canonicalIngredient(item.name);
+    groups.set(name, [...(groups.get(name) ?? []), item]);
+  }
+  return groups;
+}
+
+function spellingsOtherThan(name: string, items: { name: string }[]): string[] {
+  return [...new Set(items.map((item) => item.name.trim()))].filter((spelling) => spelling !== name);
+}
+
+// Older recipes record an unknown amount as 0.
+const notRecorded = 'not recorded';
+
+for (const recipe of recipes) {
+  const d = recipe.data;
+  const batch = { slug: recipe.id, batch: d.name, brewDate: d.brew_date, status: d.status };
+
+  const totalMaltKg = d.ingredients.malts.reduce((sum, malt) => sum + malt.weight_kg, 0);
+  for (const [name, malts] of groupByIndexName(d.ingredients.malts)) {
+    const kg = malts.reduce((sum, malt) => sum + malt.weight_kg, 0);
+    addUsage('malt', name, {
+      ...batch,
+      listedAs: spellingsOtherThan(name, malts),
+      amount: kg > 0 ? `${Number(kg.toFixed(3))} kg` : notRecorded,
+      detail: kg > 0 ? `${Math.round((kg / totalMaltKg) * 100)}%` : '',
+    });
+  }
+
+  for (const [name, hops] of groupByIndexName(d.ingredients.hops)) {
+    const grams = hops.reduce((sum, hop) => sum + hop.weight_g, 0);
+    const additions = hops.map((hop) => {
+      const time = hop.use === 'dryhop' ? `${hop.time_min}d` : `${hop.time_min}min`;
+      const weight = hop.weight_g > 0 ? `${hop.weight_g} g ` : '';
+      return `${weight}${hop.use} ${time}`;
+    });
+    addUsage('hop', name, {
+      ...batch,
+      listedAs: spellingsOtherThan(name, hops),
+      amount: grams > 0 ? `${Number(grams.toFixed(1))} g` : notRecorded,
+      detail: additions.join(', '),
+    });
+  }
+
+  const yeast = d.ingredients.yeast;
+  if (yeast.name.trim()) {
+    const name = canonicalIngredient(yeast.name);
+    addUsage('yeast', name, { ...batch, listedAs: spellingsOtherThan(name, [yeast]), amount: yeast.amount, detail: '' });
+  }
+}
+
+const sections = [
+  { type: 'hop', id: 'hops', title: 'Hops', amountLabel: 'Total', detailLabel: 'Additions' },
+  { type: 'malt', id: 'malts', title: 'Malts & Adjuncts', amountLabel: 'Weight', detailLabel: 'Grist' },
+  { type: 'yeast', id: 'yeast', title: 'Yeast', amountLabel: 'Amount', detailLabel: '' },
+].map((section) => ({
+  ...section,
+  // Most-used ingredients first.
+  entries: [...entriesByType[section.type as IngredientType].values()].sort(
+    (a, b) => b.usages.length - a.usages.length || a.name.localeCompare(b.name),
+  ),
+}));
+---
+
+<Base title="Ingredients">
+  <h1>Ingredients</h1>
+  <p class="subtitle">Hops, malts and yeasts used across {recipes.length} batches</p>
+
+  <nav class="sections">
+    {sections.map((section) => (
+      <a href={`#${section.id}`}>{section.title} <span>{section.entries.length}</span></a>
+    ))}
+  </nav>
+
+  {sections.map((section) => (
+    <section id={section.id}>
+      <h2>{section.title}</h2>
+      <ul class="chips">
+        {section.entries.map((entry) => (
+          <li><a href={`#${entry.id}`}>{entry.name} <span>{entry.usages.length}</span></a></li>
+        ))}
+      </ul>
+
+      {section.entries.map((entry) => (
+        <article id={entry.id} class="entry">
+          <h3>
+            {entry.name}
+            <span class="count">{entry.usages.length} {entry.usages.length === 1 ? 'batch' : 'batches'}</span>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Batch</th>
+                <th>Brewed</th>
+                <th>{section.amountLabel}</th>
+                {section.detailLabel && <th>{section.detailLabel}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {entry.usages.map((usage) => (
+                <tr>
+                  <td>
+                    <a href={`${base}${usage.slug}/`}>{usage.batch}</a>
+                    {usage.listedAs.length > 0 && <span class="listed-as">as {usage.listedAs.join(', ')}</span>}
+                  </td>
+                  <td class="nowrap">{usage.brewDate || usage.status}</td>
+                  <td class="nowrap">{usage.amount}</td>
+                  {section.detailLabel && <td>{usage.detail}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </article>
+      ))}
+    </section>
+  ))}
+</Base>
+
+<style>
+  h1 { font-size: 2rem; color: #8b4513; }
+  .subtitle { color: #666; margin-bottom: 1.25rem; }
+  .sections {
+    display: flex;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+    margin-bottom: 2rem;
+    font-weight: 600;
+  }
+  .sections a, .chips a { text-decoration: none; }
+  .sections span, .chips span { color: #666; font-weight: 400; }
+  section { margin-bottom: 3rem; max-width: 900px; }
+  h2 {
+    font-size: 1.4rem;
+    color: #8b4513;
+    border-bottom: 1px solid #e0d5c7;
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.75rem;
+  }
+  .chips {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+  }
+  .entry {
+    margin-bottom: 1.5rem;
+    padding: 0.25rem 0.75rem 0.5rem;
+    border-left: 3px solid transparent;
+    scroll-margin-top: 1rem;
+  }
+  .entry:target {
+    background: #fff8e7;
+    border-left-color: #d4a574;
+  }
+  h3 {
+    font-size: 1.1rem;
+    margin: 0.5rem 0;
+    color: #1a1a1a;
+  }
+  .count {
+    margin-left: 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: #666;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    padding: 0.4rem 0.75rem 0.4rem 0;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid #eee;
+  }
+  th { font-weight: 600; color: #666; font-size: 0.85rem; }
+  td { font-size: 0.95rem; }
+  .nowrap { white-space: nowrap; }
+  .listed-as {
+    display: block;
+    font-size: 0.8rem;
+    color: #666;
+  }
+</style>

@@ -3,6 +3,7 @@ import { getCollection, render } from 'astro:content';
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { calcABV, calcIBU, calcSRM, srmToColor } from '../utils/calc';
+import { ingredientId } from '../utils/ingredients';
 import { loadPhoto } from '../utils/photos';
 
 export async function getStaticPaths() {
@@ -115,7 +116,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
         <tbody>
           {d.ingredients.malts.map((m: { name: string; weight_kg: number }) => (
             <tr>
-              <td>{m.name}</td>
+              <td><a href={`${base}ingredients/#${ingredientId('malt', m.name)}`}>{m.name}</a></td>
               <td>{m.weight_kg} kg</td>
               <td>{Math.round(m.weight_kg / totalGrainKg * 100)}%</td>
             </tr>
@@ -129,7 +130,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
         <tbody>
           {d.ingredients.hops.map((h: { name: string; weight_g: number; time_min: number; use: string; alpha_acid_pct?: number }) => (
             <tr>
-              <td>{h.name}</td>
+              <td><a href={`${base}ingredients/#${ingredientId('hop', h.name)}`}>{h.name}</a></td>
               <td>{h.weight_g}g</td>
               <td>{h.use === 'dryhop' ? `${h.time_min}d` : `${h.time_min}min`}</td>
               <td>{h.use}</td>
@@ -140,7 +141,12 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       </table>
 
       <h3>Yeast</h3>
-      <p>{d.ingredients.yeast.name} — {d.ingredients.yeast.amount}</p>
+      <p>
+        {d.ingredients.yeast.name.trim()
+          ? <a href={`${base}ingredients/#${ingredientId('yeast', d.ingredients.yeast.name)}`}>{d.ingredients.yeast.name}</a>
+          : d.ingredients.yeast.name}
+        {' — '}{d.ingredients.yeast.amount}
+      </p>
     </section>
 
     {d.process && (
