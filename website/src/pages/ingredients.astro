@@ -205,6 +205,12 @@ const sections = [
     color: #666;
   }
   table { width: 100%; border-collapse: collapse; }
+  /* Same column positions in every entry on wide screens. */
+  @media (min-width: 700px) {
+    table { table-layout: fixed; }
+    th:nth-child(1) { width: 40%; }
+    th:nth-child(2), th:nth-child(3) { width: 14%; }
+  }
   th, td {
     padding: 0.4rem 0.75rem 0.4rem 0;
     text-align: left;
