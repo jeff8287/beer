@@ -56,6 +56,8 @@ brew_day:
 source_url: https://socohomebrew.com/content/SoCo%20Sabro%20IPA%20All%20Grain%20Recipe%20Sheet.pdf
 source_label: SoCo Sabro IPA All Grain Recipe Sheet
 show_body: true
+photos:
+  - 2026-american-ipa-01-sabro-single/coconut-hop.png
 tags: [beer, american-ipa, sabro, kveik]
 ---
 

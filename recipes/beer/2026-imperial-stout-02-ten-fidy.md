@@ -58,6 +58,8 @@ brew_day:
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/278032/ten-fidy-clone
 source_label: Brewer’s Friend Ten FIDY Clone by frankzeye
 show_body: true
+photos:
+  - 2026-imperial-stout-02-ten-fidy/malt-dot-matrix.png
 tags: [beer, imperial-stout, kveik]
 ---
 

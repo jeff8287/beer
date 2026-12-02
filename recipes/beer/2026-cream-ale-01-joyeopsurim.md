@@ -84,7 +84,8 @@ brew_notes: >-
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/24005/sleeman-cream-ale-clone
 source_label: Brewer's Friend — Sleeman Cream Ale Clone (베이스 레시피)
 
-photos: []
+photos:
+  - 2026-cream-ale-01-joyeopsurim/matcha-oolong-highball.png
 
 tags:
   - beer
