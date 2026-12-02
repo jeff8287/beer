@@ -6,8 +6,10 @@ import { calcABV } from '../utils/calc';
 
 const recipes = await getCollection('recipes');
 const sorted = recipes.sort((a, b) => {
-  if (!a.data.brew_date) return 1;
-  if (!b.data.brew_date) return -1;
+  const aPlanned = a.data.status === 'planned';
+  const bPlanned = b.data.status === 'planned';
+  if (aPlanned !== bPlanned) return aPlanned ? -1 : 1;
+  // Newest brew date first; an empty date sorts last.
   return b.data.brew_date.localeCompare(a.data.brew_date);
 });
 ---
@@ -17,7 +19,7 @@ const sorted = recipes.sort((a, b) => {
   <p class="subtitle">Homebrew Brewing Log</p>
 
   <div class="grid">
-    {sorted.map((recipe) => (
+    {sorted.map((recipe, index) => (
       <BeerCard
         name={recipe.data.name}
         style={recipe.data.style}
@@ -29,6 +31,7 @@ const sorted = recipes.sort((a, b) => {
         status={recipe.data.status}
         photo={recipe.data.photos?.[0]}
         photoPosition={recipe.data.card_photo_position}
+        priority={index === 0}
         collaborators={recipe.data.collaborators ?? []}
         collaboratorGroup={recipe.data.collaborator_group}
       />

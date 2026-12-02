@@ -1,7 +1,9 @@
 ---
 import { getCollection, render } from 'astro:content';
+import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { calcABV, calcIBU, calcSRM, srmToColor } from '../utils/calc';
+import { loadPhoto } from '../utils/photos';
 
 export async function getStaticPaths() {
   const recipes = await getCollection('recipes');
@@ -15,6 +17,9 @@ const { recipe } = Astro.props;
 const d = recipe.data;
 const base = import.meta.env.BASE_URL;
 const { Content } = d.show_body ? await render(recipe) : { Content: null };
+const photos = await Promise.all(
+  d.photos.map(async (photo: string) => ({ photo, image: await loadPhoto(photo) })),
+);
 
 const abv = d.abv ?? calcABV(d.og, d.fg);
 const ibu = d.ibu ?? calcIBU(d.ingredients.hops, d.og, d.batch_size_liters);
@@ -62,9 +67,11 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       </section>
     )}
 
-    {d.photos && d.photos.length > 0 && (
+    {photos.length > 0 && (
       <section class="photos">
-        {d.photos.map((photo: string) => (
+        {photos.map(({ photo, image }) => image ? (
+          <Image src={image} alt={d.name} width={Math.min(image.width, 800)} widths={[400, 800]} sizes="400px" />
+        ) : (
           <img src={`${base}photos/${photo}`} alt={d.name} />
         ))}
       </section>
@@ -277,6 +284,8 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
     margin-bottom: 2rem;
   }
   .photos img {
+    width: auto;
+    height: auto;
     max-width: 400px;
     max-height: 300px;
     object-fit: cover;

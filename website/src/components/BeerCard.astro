@@ -1,4 +1,7 @@
 ---
+import { Image } from 'astro:assets';
+import { loadPhoto } from '../utils/photos';
+
 interface Props {
   name: string;
   style: string;
@@ -10,15 +13,17 @@ interface Props {
   status: string;
   photo?: string;
   photoPosition?: string;
+  priority?: boolean;
   collaborators?: { handle: string; url?: string }[];
   collaboratorGroup?: string;
 }
 
-const { name, style, slug, brewDate, og, fg, abv, status, photo, photoPosition, collaborators = [], collaboratorGroup } = Astro.props;
+const { name, style, slug, brewDate, og, fg, abv, status, photo, photoPosition, priority = false, collaborators = [], collaboratorGroup } = Astro.props;
 const objectPosition = photoPosition === 'top' ? 'center top'
   : photoPosition === 'bottom' ? 'center bottom'
   : photoPosition ?? 'center';
 const base = import.meta.env.BASE_URL;
+const photoImage = photo ? await loadPhoto(photo) : undefined;
 
 const statusColors: Record<string, string> = {
   planned: '#6c757d',
@@ -30,7 +35,18 @@ const statusColors: Record<string, string> = {
 ---
 
 <a href={`${base}${slug}/`} class="card">
-  {photo ? (
+  {photoImage ? (
+    <Image
+      src={photoImage}
+      alt={name}
+      class="card-img"
+      style={`object-position: ${objectPosition}`}
+      width={800}
+      widths={[400, 800]}
+      sizes="(max-width: 700px) 100vw, 380px"
+      priority={priority}
+    />
+  ) : photo ? (
     <img src={`${base}photos/${photo}`} alt={name} class="card-img" style={`object-position: ${objectPosition}`} />
   ) : (
     <div class="card-img placeholder">🍺</div>
