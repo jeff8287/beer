@@ -87,7 +87,7 @@ gravity_readings:
     note: 양조일
   - day: 5
     date: 04-03
-    sg: 1.009
+    sg: 1.020
   - day: 7
     date: 04-05
     sg: 1.015
