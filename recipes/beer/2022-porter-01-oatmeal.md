@@ -37,6 +37,7 @@ process:
   preboil_volume_liters:
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/1228266/oatmeal-porter
 source_label: Brewer's Friend 원본 레시피
+thumbnail: 2022-porter-01-oatmeal/thumbnail.webp
 photos:
   - 2022-porter-01-oatmeal/20220619_234302.jpg
   - 2022-porter-01-oatmeal/20220620_073241.jpg

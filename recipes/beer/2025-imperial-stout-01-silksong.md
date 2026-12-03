@@ -72,7 +72,6 @@ process:
   boil_duration_min: 120
   preboil_volume_liters:
 collaborator_group: 맥아스터디
-card_photo_position: center 20%
 source_url: https://github.com/peterpan-brewing/brewing/blob/main/recipes/ImperialGingerbreadStout_1.md
 source_label: peterpan-brewing/brewing — ImperialGingerbreadStout_1.md
 collaborators:
@@ -85,6 +84,7 @@ collaborators:
 cost:
   total_krw:
   breakdown: []
+thumbnail: 2025-imperial-stout-01-silksong/thumbnail.webp
 photos:
   - 2025-imperial-stout-01-silksong/silksong.png
 tags:

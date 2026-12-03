@@ -37,6 +37,7 @@ process:
   preboil_volume_liters:
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/1212890/citra-single-neipa
 source_label: Brewer's Friend 원본 레시피
+thumbnail: 2021-neipa-01-citra-single/thumbnail.webp
 photos:
   - 2021-neipa-01-citra-single/20211209_202126.jpg
   - 2021-neipa-01-citra-single/20211201_002924.jpg

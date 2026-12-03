@@ -38,6 +38,7 @@ ingredients:
 fermentation:
   temp_celsius:
   duration_days:
+thumbnail: 2022-belgian-quadrupel-01/thumbnail.webp
 photos:
   - 2022-belgian-quadrupel-01/20230115_121252.jpg
   - 2022-belgian-quadrupel-01/20230115_121325.jpg

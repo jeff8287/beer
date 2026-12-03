@@ -1,5 +1,5 @@
 ---
-name: "조엽수림 Cream Ale #01"
+name: "Cream Ale #01 — 조엽수림"
 style: "Cream Ale"
 batch_size_liters: 19
 brew_date: "2026-09-05"

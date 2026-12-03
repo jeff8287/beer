@@ -4,6 +4,7 @@ style: ""
 batch_size_liters: 20
 brew_date: ""
 bottle_date: ""
+finished_date: ""  # 소진일
 status: "planned"  # planned | fermenting | conditioning | ready | archived
 
 og: null
@@ -48,6 +49,7 @@ cost:
     # - item: "Pale Ale Malt 4kg"
     #   cost_krw: 15000
 
+thumbnail: ""  # 카드·지도용 대표 이미지 (photos/<batch-slug>/thumbnail.webp)
 photos: []
   # - rawr-american-pale-ale/photo1.jpg
 

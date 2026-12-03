@@ -97,6 +97,7 @@ gravity_readings:
     note: 병입일
 tasting_notes: ""
 brew_notes: ""
+thumbnail: 2026-apa-01-rawr/thumbnail.webp
 photos:
   - 2026-apa-01-rawr/brew-day-01.jpg
   - 2026-apa-01-rawr/logo.jpeg

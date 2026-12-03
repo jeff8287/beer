@@ -9,6 +9,8 @@ const recipes = defineCollection({
     batch_size_liters: z.number(),
     brew_date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]).default(''),
     bottle_date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]).optional().default(''),
+    // Date the last of the batch was drunk or given away.
+    finished_date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]).optional().default(''),
     status: z.enum(['planned', 'fermenting', 'conditioning', 'ready', 'archived']),
     og: z.number().nullable(),
     fg: z.number().nullable(),
@@ -99,6 +101,8 @@ const recipes = defineCollection({
     source_url: z.string().optional(),
     source_label: z.string().optional(),
     photos: z.array(z.string()).optional().default([]),
+    // Card and map image; recipe pages keep showing `photos`.
+    thumbnail: z.string().optional(),
     show_body: z.boolean().optional().default(false),
     body_position: z.enum(['top', 'bottom']).optional().default('top'),
     tags: z.array(z.string()),

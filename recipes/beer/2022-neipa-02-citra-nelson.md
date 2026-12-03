@@ -51,6 +51,7 @@ process:
   sparge_water_temp_celsius: null
   boil_duration_min: 30
   preboil_volume_liters: null
+thumbnail: 2022-neipa-02-citra-nelson/thumbnail.webp
 photos:
   - 2022-neipa-02-citra-nelson/20220818_000118.jpg
   - 2022-neipa-02-citra-nelson/20220803_224347.jpg

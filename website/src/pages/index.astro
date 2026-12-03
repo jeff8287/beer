@@ -24,7 +24,7 @@ const sorted = recipes.sort(compareRecipes);
         fg={recipe.data.fg}
         abv={recipe.data.abv ?? calcABV(recipe.data.og, recipe.data.fg)}
         status={recipe.data.status}
-        photo={recipe.data.photos?.[0]}
+        photo={recipe.data.thumbnail ?? recipe.data.photos?.[0]}
         photoPosition={recipe.data.card_photo_position}
         priority={index === 0}
         collaborators={recipe.data.collaborators ?? []}

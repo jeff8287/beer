@@ -55,6 +55,7 @@ process:
 cost:
   total_krw:
   breakdown: []
+thumbnail: 2021-pumpkin-ale-01/thumbnail.webp
 photos:
   - 2021-pumpkin-ale-01/20211109_211827.jpg
   - 2021-pumpkin-ale-01/20211009_203553.jpg

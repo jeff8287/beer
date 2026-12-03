@@ -45,6 +45,7 @@ process:
 cost:
   total_krw:
   breakdown: []
+thumbnail: 2021-weizen-01-bungeoppang/thumbnail.webp
 photos:
   - 2021-weizen-01-bungeoppang/pour-01.png
 show_body: true

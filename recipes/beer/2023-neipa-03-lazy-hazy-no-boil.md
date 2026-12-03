@@ -40,7 +40,7 @@ ingredients:
 fermentation:
   temp_celsius:
   duration_days: 9
-card_photo_position: right center
+thumbnail: 2023-neipa-03-lazy-hazy-no-boil/thumbnail.webp
 photos:
   - 2023-neipa-03-lazy-hazy-no-boil/label.png
   - 2023-neipa-03-lazy-hazy-no-boil/20230503_213114.jpg

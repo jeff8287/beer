@@ -1,5 +1,5 @@
 // Astro copies every image matched by import.meta.glob into dist/_astro, even when
-// pages only use the resized WebP versions. Remove PNG/JPG files that no built file references.
+// pages only use the resized WebP versions. Remove original images that no built file references.
 import { readdir, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
 const assetsDir = path.join(distDir, '_astro');
 const textExtensions = new Set(['.html', '.css', '.js', '.json', '.xml', '.txt', '.webmanifest']);
-const originalImagePattern = /\.(png|jpe?g)$/i;
+const originalImagePattern = /\.(png|jpe?g|webp)$/i;
 
 const distFiles = await readdir(distDir, { recursive: true });
 const textFiles = distFiles.filter((file) => textExtensions.has(path.extname(file).toLowerCase()));

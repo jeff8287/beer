@@ -1,6 +1,6 @@
 ---
-name: 빚음 셋 — 찹쌀 단양주
-style: 단양주
+name: "Danyangju #03 — 빚음 셋"
+style: "Danyangju"
 batch_size_liters: 3
 brew_date: 2024-04-27
 bottle_date: ""
@@ -26,6 +26,7 @@ fermentation:
   duration_days:
 collaborators:
   - handle: 1_ghost__
+thumbnail: 2024-danyangju-03/thumbnail.webp
 photos:
   - 2024-danyangju-03/20240427_114110.jpg
   - 2024-danyangju-03/20240504_161912.jpg

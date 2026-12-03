@@ -24,6 +24,7 @@ ingredients:
 fermentation:
   temp_celsius:
   duration_days: 6
+thumbnail: 2023-traditional-01-acacia/thumbnail.webp
 photos:
   - 2023-traditional-01-acacia/20230202_001525.jpg
   - 2023-traditional-01-acacia/20230131_223726.jpg

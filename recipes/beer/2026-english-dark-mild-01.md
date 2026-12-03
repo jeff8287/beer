@@ -1,6 +1,6 @@
 ---
 name: "English Dark Mild #01"
-style: "Dark Mild"
+style: "English Dark Mild"
 batch_size_liters: 20.5
 brew_date: 2026-05-23
 bottle_date: ""
@@ -66,6 +66,7 @@ cost:
   total_krw: null
   breakdown: []
 
+thumbnail: 2026-english-dark-mild-01/thumbnail.webp
 photos:
   - 2026-english-dark-mild-01/english-dark-mild-01.jpg
 

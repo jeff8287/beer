@@ -63,7 +63,6 @@ process:
   boil_duration_min: 60
   preboil_volume_liters: 26
 collaborator_group: 맥아스터디
-card_photo_position: center 75%
 source_url: https://github.com/peterpan-brewing/brewing/blob/main/recipes/PumpkinAle_1.md
 source_label: peterpan-brewing/brewing — PumpkinAle_1.md
 collaborators:
@@ -76,6 +75,7 @@ collaborators:
 cost:
   total_krw:
   breakdown: []
+thumbnail: 2023-pumpkin-ale-02-hollow-night/thumbnail.webp
 photos:
   - 2023-pumpkin-ale-02-hollow-night/hollow-night.jpg
 tags:

@@ -1,5 +1,5 @@
 ---
-name: "Ten FIDY–style Imperial Stout — Eitrheim"
+name: "Imperial Stout #02 — Ten FIDY Clone (Eitrheim)"
 style: Imperial Stout
 batch_size_liters: 17
 brew_date: ""

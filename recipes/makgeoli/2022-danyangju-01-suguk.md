@@ -1,6 +1,6 @@
 ---
-name: 빚음 하나 — 수국 찹쌀 단양주
-style: 단양주
+name: "Danyangju #01 — 빚음 하나 (수국 찹쌀)"
+style: "Danyangju"
 batch_size_liters: 5
 brew_date: 2022-12-03
 bottle_date: 2022-12-13
@@ -22,6 +22,7 @@ ingredients:
 fermentation:
   temp_celsius:
   duration_days: 10
+thumbnail: 2022-danyangju-01-suguk/thumbnail.webp
 photos:
   - 2022-danyangju-01-suguk/20221213_222951.jpg
   - 2022-danyangju-01-suguk/20221213_233410.jpg

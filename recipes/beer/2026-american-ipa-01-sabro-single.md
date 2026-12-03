@@ -1,5 +1,5 @@
 ---
-name: "Sabro Single Hop IPA — Voss"
+name: "American IPA #01 — Sabro Single Hop (Voss)"
 style: American IPA
 batch_size_liters: 20
 brew_date: ""
