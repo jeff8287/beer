@@ -49,6 +49,15 @@ cost:
     # - item: "Pale Ale Malt 4kg"
     #   cost_krw: 15000
 
+tastings: []  # BJCP 채점표 구조의 시음 기록. 시음할 때마다 하나씩 추가 (총점 50점은 자동 합산)
+  # - date: "2026-10-01"                   # 시음일
+  #   aging: "병입 후 3주"                   # 숙성 기간
+  #   aroma: { score: 9, notes: "" }        # 향, 12점 만점
+  #   appearance: { score: 2, notes: "" }   # 외관, 3점 만점
+  #   flavor: { score: 15, notes: "" }      # 맛, 20점 만점
+  #   mouthfeel: { score: 4, notes: "" }    # 마우스필, 5점 만점
+  #   overall: { score: 7, notes: "" }      # 전체 인상, 10점 만점
+
 thumbnail: ""  # 카드·지도용 대표 이미지 (photos/<batch-slug>/thumbnail.webp)
 photos: []
   # - rawr-american-pale-ale/photo1.jpg

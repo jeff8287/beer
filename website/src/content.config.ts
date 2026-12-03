@@ -1,6 +1,12 @@
 import { defineCollection, z } from 'astro:content';
 import { glob } from 'astro/loaders';
 
+// One category of a BJCP scoresheet: points out of the category maximum and a comment.
+const tastingScore = (max: number) => z.object({
+  score: z.number().min(0).max(max),
+  notes: z.string().optional().default(''),
+});
+
 const recipes = defineCollection({
   loader: glob({ pattern: '**/*.md', base: '../recipes' }),
   schema: z.object({
@@ -95,6 +101,17 @@ const recipes = defineCollection({
       note: z.string().optional(),
     })).optional().default([]),
     tasting_notes: z.string().optional().default(''),
+    // Tastings scored like a BJCP scoresheet. The 50-point total is the sum of the five categories.
+    tastings: z.array(z.object({
+      date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]),
+      // Time since packaging or other aging, written freely (e.g. "병입 후 3주").
+      aging: z.string().optional(),
+      aroma: tastingScore(12),
+      appearance: tastingScore(3),
+      flavor: tastingScore(20),
+      mouthfeel: tastingScore(5),
+      overall: tastingScore(10),
+    })).optional().default([]),
     brew_notes: z.string().optional().default(''),
     collaborators: z.array(z.object({
       handle: z.string(),

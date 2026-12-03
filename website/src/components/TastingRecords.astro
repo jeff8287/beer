@@ -1,0 +1,101 @@
+---
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+  tastings: CollectionEntry<'recipes'>['data']['tastings'];
+}
+
+const { tastings } = Astro.props;
+
+// BJCP scoresheet categories in sheet order, with their maximum points.
+const categories = [
+  { key: 'aroma', label: 'Aroma', max: 12 },
+  { key: 'appearance', label: 'Appearance', max: 3 },
+  { key: 'flavor', label: 'Flavor', max: 20 },
+  { key: 'mouthfeel', label: 'Mouthfeel', max: 5 },
+  { key: 'overall', label: 'Overall Impression', max: 10 },
+] as const;
+const TOTAL_MAX = 50;
+
+const sheets = [...tastings]
+  .sort((a, b) => a.date.localeCompare(b.date))
+  .map((tasting) => ({
+    ...tasting,
+    rows: categories.map((category) => ({ ...category, ...tasting[category.key] })),
+    total: categories.reduce((sum, category) => sum + tasting[category.key].score, 0),
+  }));
+---
+
+<section class="tastings">
+  <h2>Tasting Scores</h2>
+  {sheets.map((sheet) => (
+    <div class="tasting">
+      <p class="tasting-head">
+        <strong>{sheet.date}</strong>
+        {sheet.aging && <span>{sheet.aging}</span>}
+        <span class="tasting-total">{sheet.total} / {TOTAL_MAX}</span>
+      </p>
+      <table>
+        <colgroup>
+          <col class="col-label" />
+          <col class="col-score" />
+          <col />
+        </colgroup>
+        <tbody>
+          {sheet.rows.map((row) => (
+            <tr>
+              <th scope="row">{row.label}</th>
+              <td class="tasting-score">
+                <span class="tasting-meter" aria-hidden="true">
+                  <span style={'width:' + ((row.score / row.max) * 100).toFixed(1) + '%'}></span>
+                </span>
+                {row.score} / {row.max}
+              </td>
+              <td>{row.notes}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            <td class="tasting-score">{sheet.total} / {TOTAL_MAX}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  ))}
+</section>
+
+<style>
+  .tasting { margin-bottom: 1.25rem; }
+  .tasting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; margin-bottom: 0.4rem; color: #444; }
+  .tasting-head strong { color: #1a1a1a; }
+  .tasting-total { margin-left: auto; font-size: 1.1rem; font-weight: 700; color: #8b4513; }
+  /* Fixed columns keep every tasting's table aligned with the others. */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .col-label { width: 10rem; }
+  .col-score { width: 8rem; }
+  th, td { padding: 0.4rem 0.75rem; text-align: left; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { font-weight: 600; color: #555; font-size: 0.85rem; white-space: nowrap; }
+  .tasting-score { white-space: nowrap; font-weight: 600; }
+  .tasting-meter {
+    display: inline-block;
+    width: 3.5rem;
+    height: 0.45rem;
+    margin-right: 0.5rem;
+    border-radius: 999px;
+    background: #eee5d8;
+    vertical-align: 0.1rem;
+    overflow: hidden;
+  }
+  .tasting-meter span { display: block; height: 100%; background: #d4a574; }
+  tfoot th, tfoot td { border-bottom: none; border-top: 2px solid #e0d5c7; }
+  @media (max-width: 520px) {
+    .col-label { width: 6.5rem; }
+    .col-score { width: 4.5rem; }
+    th { white-space: normal; }
+    th, td { padding: 0.4rem 0.4rem; }
+    .tasting-meter { display: none; }
+  }
+</style>
