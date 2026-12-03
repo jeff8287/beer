@@ -1,5 +1,6 @@
 ---
 import { Image } from 'astro:assets';
+import { srmToColor } from '../utils/calc';
 import { loadPhoto } from '../utils/photos';
 import { statusColors } from '../utils/recipes';
 
@@ -11,6 +12,8 @@ interface Props {
   og: number | null;
   fg: number | null;
   abv: number | null;
+  // Recorded SRM, or the one calculated from the malts, as on the recipe page.
+  srm: number | null;
   status: string;
   photo?: string;
   photoPosition?: string;
@@ -19,7 +22,7 @@ interface Props {
   collaboratorGroup?: string;
 }
 
-const { name, style, slug, brewDate, og, fg, abv, status, photo, photoPosition, priority = false, collaborators = [], collaboratorGroup } = Astro.props;
+const { name, style, slug, brewDate, og, fg, abv, srm, status, photo, photoPosition, priority = false, collaborators = [], collaboratorGroup } = Astro.props;
 const objectPosition = photoPosition === 'top' ? 'center top'
   : photoPosition === 'bottom' ? 'center bottom'
   : photoPosition ?? 'center';
@@ -59,6 +62,12 @@ const photoImage = photo ? await loadPhoto(photo) : undefined;
       {og && <span>OG {og}</span>}
       {fg && <span>FG {fg}</span>}
       {abv && <span>{abv}% ABV</span>}
+      {srm != null && (
+        <span class="srm" title={`Beer color: SRM ${srm}`}>
+          <span class="srm-swatch" style={`background:${srmToColor(srm)}`}></span>
+          SRM {srm}
+        </span>
+      )}
     </div>
     {brewDate && <p class="date">{brewDate}</p>}
   </div>
@@ -129,10 +138,20 @@ const photoImage = photo ? await loadPhoto(photo) : undefined;
   }
   .stats {
     display: flex;
-    gap: 0.75rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
     margin-top: 0.5rem;
     font-size: 0.85rem;
     color: #888;
+  }
+  .srm { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .srm-swatch {
+    display: inline-block;
+    width: 0.95rem;
+    height: 0.95rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.15);
   }
   .date {
     margin-top: 0.5rem;
