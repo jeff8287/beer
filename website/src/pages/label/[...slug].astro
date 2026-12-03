@@ -1,0 +1,201 @@
+---
+import { getCollection } from 'astro:content';
+import { getImage } from 'astro:assets';
+import QRCode from 'qrcode';
+import Base from '../../layouts/Base.astro';
+import { srmToColor } from '../../utils/calc';
+import { loadPhoto } from '../../utils/photos';
+import { recipeStats } from '../../utils/recipes';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { slug: recipe.id }, props: { recipe } }));
+}
+
+// 80 × 120 mm labels for 500 mL bottles, two by two on an A4 sheet.
+const LABELS_PER_SHEET = 4;
+
+const { recipe } = Astro.props;
+const d = recipe.data;
+const base = import.meta.env.BASE_URL;
+const recipePath = base + recipe.id + '/';
+const recipeUrl = new URL(recipePath, Astro.site).href;
+const { abv, ibu, srm } = recipeStats(d);
+
+// "American Pale Ale #01 — RAWR" puts RAWR in large type with the rest as the line above it.
+const nameParts = d.name.match(/^(.*?)\s+[—-]\s+(.*)$/);
+const title = nameParts ? nameParts[2] : d.name;
+const batch = nameParts ? nameParts[1] : null;
+const style = d.style.trim();
+// Batch names normally start with the style; any other name gets the style on its own line.
+const showStyle = !d.name.includes(style);
+
+// The same values, in the same form, as the Stats on the recipe page. Missing values are left out.
+const facts: { label: string; value: string }[] = [];
+if (abv != null) facts.push({ label: 'ABV', value: abv + '%' });
+if (ibu != null) facts.push({ label: 'IBU', value: String(ibu) });
+if (d.bottle_date) facts.push({ label: 'Bottled', value: d.bottle_date });
+
+const imagePath = d.thumbnail ?? d.photos[0];
+const photo = imagePath ? await loadPhoto(imagePath) : undefined;
+const image = photo ? await getImage({ src: photo, width: Math.min(photo.width, 900), format: 'webp' }) : null;
+const accent = srm != null ? srmToColor(srm) : '#d4a574';
+const qrSvg = await QRCode.toString(recipeUrl, {
+  type: 'svg',
+  margin: 2,
+  errorCorrectionLevel: 'M',
+  color: { dark: '#000000', light: '#ffffff' },
+});
+---
+
+<Base title={'Bottle label · ' + d.name}>
+  <div class="label-tools">
+    <a href={recipePath} class="label-back">&larr; Back to recipe</a>
+    <h1>Bottle label</h1>
+    <p>
+      Four 80 × 120 mm labels for 500 mL bottles on one A4 sheet. Print at 100% scale with margins set to none,
+      then cut along the dashed lines. The QR code opens the recipe page.
+    </p>
+    <button type="button" class="label-print" data-print>Print</button>
+  </div>
+
+  <div class="sheet-frame">
+    <div class="sheet">
+      {Array.from({ length: LABELS_PER_SHEET }, () => (
+        <div class="bottle-label">
+          {image ? <img class="label-image" src={image.src} alt="" /> : <div class="label-image label-image-empty"></div>}
+          <div class="label-band" style={'background:' + accent}></div>
+          {batch && <p class="label-batch">{batch}</p>}
+          <p class="label-title">{title}</p>
+          {showStyle && <p class="label-style">{style}</p>}
+          {facts.length > 0 && (
+            <dl class="label-facts">
+              {facts.map((fact) => (
+                <div>
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div class="label-footer">
+            <div class="label-brand">
+              <strong>BCD Project</strong>
+              <span>Scan for the recipe</span>
+            </div>
+            <div class="label-qr" set:html={qrSvg} />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</Base>
+
+<script>
+  document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
+</script>
+
+<style is:global>
+  .label-tools { max-width: 46rem; margin-bottom: 1.25rem; }
+  .label-back { display: inline-block; margin-bottom: 1rem; font-size: 0.9rem; }
+  .label-tools h1 { font-size: 2rem; color: #8b4513; margin-bottom: 0.25rem; }
+  .label-tools p { color: #333; margin-bottom: 0.75rem; }
+  .label-print {
+    padding: 0.45rem 1.2rem;
+    border: none;
+    border-radius: 4px;
+    background: #8b4513;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .label-print:hover { background: #6f360f; }
+
+  .sheet-frame { overflow-x: auto; padding: 0.25rem 0 1rem; }
+  .sheet {
+    box-sizing: border-box;
+    width: 210mm;
+    height: 296mm;
+    margin: 0 auto;
+    padding: 23mm 20mm;
+    display: grid;
+    grid-template-columns: repeat(2, 80mm);
+    grid-template-rows: repeat(2, 120mm);
+    gap: 10mm;
+    background: #fff;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+  }
+
+  .bottle-label {
+    box-sizing: border-box;
+    width: 80mm;
+    height: 120mm;
+    padding: 5mm;
+    display: flex;
+    flex-direction: column;
+    background: #fffdf8;
+    outline: 0.25mm dashed #a89f93;
+    color: #1a1a1a;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .label-image {
+    display: block;
+    width: 100%;
+    /* 54 mm tall, shrinking for a long title so the footer stays on the label */
+    flex: 1 1 54mm;
+    min-height: 30mm;
+    max-height: 54mm;
+    object-fit: cover;
+    border-radius: 2mm;
+  }
+  .label-image-empty { background: #efe6d8; }
+  .label-band { height: 1.2mm; flex: none; border-radius: 1mm; margin: 2.5mm 0 3mm; }
+  .label-batch {
+    font-size: 7pt;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #5a3a1e;
+  }
+  .label-title {
+    margin-top: 1mm;
+    font-size: 19pt;
+    font-weight: 800;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .label-style { margin-top: 1mm; font-size: 8pt; color: #333; }
+  .label-facts { display: flex; gap: 5mm; margin-top: 3.5mm; }
+  .label-facts dt {
+    font-size: 6pt;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #555;
+  }
+  .label-facts dd { font-size: 11pt; font-weight: 700; }
+  .label-footer {
+    margin-top: auto;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 3mm;
+  }
+  .label-brand { display: flex; flex-direction: column; font-size: 7pt; color: #333; line-height: 1.35; }
+  .label-brand strong { font-size: 9pt; color: #8b4513; }
+  .label-qr { width: 22mm; flex: none; }
+  .label-qr svg { display: block; width: 100%; height: auto; }
+
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { max-width: none; margin: 0; padding: 0; background: #fff; }
+    body > header, body > footer, .label-tools { display: none; }
+    main { min-height: 0; }
+    .sheet-frame { overflow: visible; padding: 0; }
+    .sheet { margin: 0; box-shadow: none; }
+  }
+</style>
