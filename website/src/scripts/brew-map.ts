@@ -65,6 +65,8 @@ const NEIGHBORS_SHOWN = 3;
 const BASE_LINKS_PER_NODE = 2;
 const CLICK_TOLERANCE = 5;
 const BUTTON_ZOOM = 1.5;
+// Largest zoom step from a single wheel event, so coarse mouse wheels do not jump.
+const WHEEL_STEP_LIMIT = 1.25;
 
 function svgElement<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}) {
   const element = document.createElementNS(SVG_NS, name);
@@ -152,13 +154,18 @@ export function startBrewMap(root: HTMLElement): void {
     });
     group.append(ring, label);
     nodeLayer.append(group);
+    // Measure the label once so the layout can keep labels from overlapping.
+    const labelBox = label.getBBox();
+    const halfWidth = Math.max(radius, labelBox.width / 2);
+    const bottom = Math.max(radius, labelBox.y + labelBox.height);
+    const box = { halfWidth, halfHeight: (bottom + radius) / 2, offsetY: (bottom - radius) / 2 };
 
     const neighbors = data.nodes
       .map((_, other) => other)
       .filter((other) => other !== index)
       .sort((a, b) => data.similarity[index][b] - data.similarity[index][a]);
     return {
-      node, index, neighbors, group, fill, ring, radius,
+      node, index, neighbors, group, fill, ring, radius, box,
       x: Math.cos(angle) * 60, y: Math.sin(angle) * 60, vx: 0, vy: 0,
       fixed: false, active: true, matches: true,
     };
@@ -249,11 +256,11 @@ export function startBrewMap(root: HTMLElement): void {
   function fitCamera(list: NodeView[]): Camera {
     if (list.length === 0 || size.width === 0) return target;
     const padding = 40;
-    // Leave room for the labels under each circle and the cluster titles above.
-    const minX = Math.min(...list.map((view) => view.x - view.radius - 60));
-    const maxX = Math.max(...list.map((view) => view.x + view.radius + 60));
-    const minY = Math.min(...list.map((view) => view.y - view.radius - (layout === 'style' ? 34 : 10)));
-    const maxY = Math.max(...list.map((view) => view.y + view.radius + 36));
+    // Boxes cover each circle and its label. The style layout adds a cluster title above.
+    const minX = Math.min(...list.map((view) => view.x - view.box.halfWidth));
+    const maxX = Math.max(...list.map((view) => view.x + view.box.halfWidth));
+    const minY = Math.min(...list.map((view) => view.y + view.box.offsetY - view.box.halfHeight - (layout === 'style' ? 28 : 0)));
+    const maxY = Math.max(...list.map((view) => view.y + view.box.offsetY + view.box.halfHeight));
     const k = clamp(
       Math.min((size.width - padding * 2) / (maxX - minX), (size.height - padding * 2) / (maxY - minY)),
       MIN_ZOOM,
@@ -546,7 +553,8 @@ export function startBrewMap(root: HTMLElement): void {
     event.preventDefault();
     const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
     // Trackpad pinches arrive as wheel events with ctrlKey and small deltas.
-    zoomAt(stagePoint(event), Math.exp(-pixels * (event.ctrlKey ? 0.01 : 0.0015)), false);
+    const factor = clamp(Math.exp(-pixels * (event.ctrlKey ? 0.01 : 0.0015)), 1 / WHEEL_STEP_LIMIT, WHEEL_STEP_LIMIT);
+    zoomAt(stagePoint(event), factor, false);
   }, { passive: false });
 
   svg.addEventListener('dblclick', (event) => {

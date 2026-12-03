@@ -14,16 +14,16 @@ export interface Body {
   active: boolean;
   // Style layout: the point this body is pulled towards.
   anchor?: { x: number; y: number };
+  // Bounding box of the circle and its label, relative to (x, y).
+  box: { halfWidth: number; halfHeight: number; offsetY: number };
 }
 
 const VELOCITY_KEEP = 0.6;
 const SPRING_STRENGTH = 0.12;
 const CENTER_STRENGTH = 0.002;
 const ANCHOR_STRENGTH = 0.06;
-// Room below each circle for its two-line label.
-const LABEL_SPACE = 32;
-// Labels are wider than they are tall, so bodies keep more room side to side.
-const LABEL_WIDTH_FACTOR = 1.7;
+// Free space kept between the boxes of neighbouring bodies.
+const BOX_GAP = 8;
 // Grid cell of one style cluster in the style layout.
 const CLUSTER_WIDTH = 170;
 const CLUSTER_HEIGHT = 180;
@@ -76,24 +76,29 @@ function applyAnchors(active: { body: Body }[], alpha: number) {
   }
 }
 
-// Pushes overlapping bodies apart directly, so circles and labels never stack.
+// Pushes bodies apart wherever their boxes overlap, so circles and labels never stack.
 function separate(bodies: Body[]) {
   for (let i = 0; i < bodies.length; i++) {
     for (let j = i + 1; j < bodies.length; j++) {
       const a = bodies[i];
       const b = bodies[j];
-      const dx = (b.x - a.x) / LABEL_WIDTH_FACTOR || 0.01;
-      const dy = b.y - a.y;
-      const distance = Math.hypot(dx, dy);
-      const minimum = a.radius + b.radius + LABEL_SPACE;
-      if (distance >= minimum) continue;
-      const shift = (minimum - distance) / distance;
+      const dx = b.x - a.x || 0.01;
+      const dy = b.y + b.box.offsetY - (a.y + a.box.offsetY) || 0.01;
+      const overlapX = a.box.halfWidth + b.box.halfWidth + BOX_GAP - Math.abs(dx);
+      const overlapY = a.box.halfHeight + b.box.halfHeight + BOX_GAP - Math.abs(dy);
+      if (overlapX <= 0 || overlapY <= 0) continue;
       const shareA = b.fixed ? 1 : a.fixed ? 0 : 0.5;
       const shareB = 1 - shareA;
-      a.x -= dx * LABEL_WIDTH_FACTOR * shift * shareA;
-      a.y -= dy * shift * shareA;
-      b.x += dx * LABEL_WIDTH_FACTOR * shift * shareB;
-      b.y += dy * shift * shareB;
+      // Move apart along the axis that needs the smaller shift.
+      if (overlapX < overlapY) {
+        const push = Math.sign(dx) * overlapX;
+        a.x -= push * shareA;
+        b.x += push * shareB;
+      } else {
+        const push = Math.sign(dy) * overlapY;
+        a.y -= push * shareA;
+        b.y += push * shareB;
+      }
     }
   }
 }
