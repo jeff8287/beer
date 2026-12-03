@@ -12,3 +12,6 @@ website/.env*
 
 # OMC state
 .omc/
+
+# Supabase CLI cache
+supabase/.temp/

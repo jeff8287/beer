@@ -26,8 +26,8 @@ create table if not exists public.beer_tastings (
 
 create index if not exists beer_tastings_recipe_idx on public.beer_tastings (recipe, tasted_on);
 
--- Visitors submit without signing in. Reject dates in the future and slow down floods:
--- at most 30 new tastings across the whole site in any 10 minutes.
+-- Visitors submit without signing in. Even after the human check, reject dates in the future and slow
+-- down floods: at most 30 new tastings across the whole site in any 10 minutes.
 create or replace function public.beer_tastings_guard() returns trigger
 language plpgsql
 set search_path = ''
@@ -49,22 +49,18 @@ create trigger beer_tastings_guard
   before insert on public.beer_tastings
   for each row execute function public.beer_tastings_guard();
 
--- Anyone can read every tasting and add new ones. Nobody but the service role can change or delete them.
+-- Anyone can read every tasting. New tastings arrive only through the beer-tasting Edge Function
+-- (supabase/functions/beer-tasting), which checks a Cloudflare Turnstile token and inserts with the
+-- service role. Browsers cannot add, change or delete rows themselves.
 alter table public.beer_tastings enable row level security;
 
 drop policy if exists "beer tastings are public" on public.beer_tastings;
 create policy "beer tastings are public" on public.beer_tastings
   for select to anon, authenticated using (true);
 
+-- Earlier versions let browsers insert directly.
 drop policy if exists "anyone can add a beer tasting" on public.beer_tastings;
-create policy "anyone can add a beer tasting" on public.beer_tastings
-  for insert to anon, authenticated with check (true);
 
 revoke all on public.beer_tastings from anon, authenticated;
 grant select on public.beer_tastings to anon, authenticated;
-grant insert (
-  recipe, tasted_on, taster, aging,
-  aroma, aroma_notes, appearance, appearance_notes, flavor, flavor_notes,
-  mouthfeel, mouthfeel_notes, overall, overall_notes
-) on public.beer_tastings to anon, authenticated;
 grant all on public.beer_tastings to service_role;

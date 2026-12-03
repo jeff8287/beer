@@ -1,0 +1,6 @@
+# Supabase CLI settings for this site's part of the shared project (ref vhpblcsonyygiyinjbzy).
+project_id = "beer"
+
+# Visitors send tastings without a Supabase session; the function checks a Turnstile token instead.
+[functions.beer-tasting]
+verify_jwt = false

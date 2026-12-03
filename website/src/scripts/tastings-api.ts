@@ -13,6 +13,9 @@ export interface TastingSheet {
 
 const endpoint = SUPABASE_URL + '/rest/v1/beer_tastings';
 const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' };
+// New tastings go through this Edge Function, which checks the Cloudflare Turnstile token before saving
+// (supabase/functions/beer-tasting). Browsers cannot insert into the table directly.
+const submitEndpoint = SUPABASE_URL + '/functions/v1/beer-tasting';
 
 // A row of beer_tastings has one score column and one notes column per category.
 type TastingRow = { recipe: string; tasted_on: string; taster: string; aging: string } & Record<string, string | number>;
@@ -42,15 +45,16 @@ export async function fetchTastings(recipe: string): Promise<TastingSheet[]> {
   return ((await response.json()) as TastingRow[]).map(fromRow);
 }
 
-// Saves a visitor's tasting. Throws with the database message when it is rejected.
-export async function addTasting(recipe: string, sheet: TastingSheet): Promise<void> {
-  const response = await fetch(endpoint, {
+// Saves a visitor's tasting. Throws with the function's message when the human check or the database
+// rejects it.
+export async function addTasting(recipe: string, sheet: TastingSheet, turnstileToken: string): Promise<void> {
+  const response = await fetch(submitEndpoint, {
     method: 'POST',
-    headers: { ...headers, Prefer: 'return=minimal' },
-    body: JSON.stringify(toRow(recipe, sheet)),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...toRow(recipe, sheet), turnstileToken }),
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    throw new Error(detail.message ?? 'Saving the tasting failed: ' + response.status);
+    throw new Error(detail.error ?? 'Saving the tasting failed: ' + response.status);
   }
 }
