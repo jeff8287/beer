@@ -1,4 +1,4 @@
-import { styleAnchors, tick, type Body, type LayoutMode } from './brew-map-layout';
+import { styleSlots, tick, type Body, type LayoutMode } from './brew-map-layout';
 
 interface MapNode {
   id: string;
@@ -248,7 +248,7 @@ export function startBrewMap(root: HTMLElement): void {
       const top = Math.min(...members.map((view) => view.y - view.radius));
       const centerX = members.reduce((sum, view) => sum + view.x, 0) / members.length;
       cluster.label.setAttribute('x', centerX.toFixed(1));
-      cluster.label.setAttribute('y', (top - 14).toFixed(1));
+      cluster.label.setAttribute('y', (top - 10).toFixed(1));
     }
     positionTooltip();
   }
@@ -351,8 +351,14 @@ export function startBrewMap(root: HTMLElement): void {
     const activeStyles = data.styles
       .map((style) => style.name)
       .filter((name) => views.some((view) => view.active && view.node.style === name));
-    const anchors = styleAnchors(activeStyles);
-    for (const view of views) view.anchor = layout === 'style' ? anchors.get(view.node.style) : undefined;
+    const groups = activeStyles.map((style) => views.filter((view) => view.active && view.node.style === style));
+    const slots = styleSlots(groups);
+    for (const view of views) view.anchor = undefined;
+    if (layout === 'style') {
+      groups.forEach((members, groupIndex) => {
+        members.forEach((view, memberIndex) => { view.anchor = slots[groupIndex][memberIndex]; });
+      });
+    }
 
     clusters = layout === 'style'
       ? activeStyles.map((style) => {
