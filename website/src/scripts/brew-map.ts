@@ -1,45 +1,15 @@
-import { styleSlots, tick, type Body, type LayoutMode } from './brew-map-layout';
+import { createFlavor } from './brew-map-flavor';
+import { tick } from './brew-map-layout';
+import { createRegions } from './brew-map-regions';
+import { formatFeature, svgElement, type FeatureDef, type MapData, type MapNode, type NodeView, type Placement } from './brew-map-shared';
+import { createTimeline } from './brew-map-timeline';
 
-interface MapNode {
-  id: string;
-  name: string;
-  style: string;
-  status: string;
-  date: string;
-  liters: number;
-  og: number | null;
-  abv: number | null;
-  ibu: number | null;
-  srm: number | null;
-  srmColor: string | null;
-  url: string;
-  thumb: string | null;
-  photo: string | null;
-  search: string;
-}
-
-interface MapData {
-  nodes: MapNode[];
-  similarity: number[][];
-  styles: { name: string; color: string }[];
-  statusColors: Record<string, string>;
-}
-
+type MapView = 'style' | 'similarity' | 'flavor' | 'timeline';
 type ColorMode = 'style' | 'srm' | 'status';
 type Point = { x: number; y: number };
 // Screen position = world position × k + (x, y).
 type Camera = { x: number; y: number; k: number };
-
-interface NodeView extends Body {
-  node: MapNode;
-  index: number;
-  // Other nodes, most similar first.
-  neighbors: number[];
-  group: SVGGElement;
-  fill: SVGCircleElement;
-  ring: SVGCircleElement;
-  matches: boolean;
-}
+type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
 
 interface Link {
   a: NodeView;
@@ -51,14 +21,16 @@ interface Link {
 
 type Gesture =
   | { kind: 'node'; view: NodeView; pointerId: number; start: Point; moved: boolean }
-  | { kind: 'pan'; last: Point; start: Point; moved: boolean }
+  // Dragging pans the map, or turns the cube in the 3D flavor view. A press that does not move is a click
+  // on the batch or region title under the pointer.
+  | { kind: 'pan' | 'rotate'; last: Point; start: Point; moved: boolean; pressed: NodeView | null; region: string | null }
   | { kind: 'pinch'; startDistance: number; startZoom: number; world: Point };
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const NO_DATA_COLOR = '#b5aca0';
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
 const FIT_MAX_ZOOM = 1.6;
+const REGION_MAX_ZOOM = 3;
 const ALPHA_MIN = 0.004;
 const ALPHA_DECAY = 0.985;
 const NEIGHBORS_SHOWN = 3;
@@ -67,12 +39,15 @@ const CLICK_TOLERANCE = 5;
 const BUTTON_ZOOM = 1.5;
 // Largest zoom step from a single wheel event, so coarse mouse wheels do not jump.
 const WHEEL_STEP_LIMIT = 1.25;
-
-function svgElement<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}) {
-  const element = document.createElementNS(SVG_NS, name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-  return element;
-}
+// Time batches take to move to their places in the flavor and timeline views.
+const MORPH_MS = 700;
+const SCALE_EASE = 0.2;
+// Cube rotation in radians per pixel dragged and per arrow key press.
+const DRAG_TURN = 0.006;
+const KEY_TURN = 0.2;
+const MAX_FEATURES = 3;
+const AXIS_NAMES = ['x', 'y', 'z'];
+const DATE_FIELDS = [['Brewed', 'brew'], ['Released', 'release'], ['Finished', 'finished']] as const;
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (character) => '&#' + character.charCodeAt(0) + ';');
@@ -88,13 +63,20 @@ function labelLines(name: string): string[] {
   return match ? [match[1], match[2]] : [name];
 }
 
+function overlaps(a: Bounds, b: Bounds): boolean {
+  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+}
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
 export function startBrewMap(root: HTMLElement): void {
   const data: MapData = JSON.parse(root.querySelector('#brew-map-data')!.textContent!);
   const stage = root.querySelector<HTMLElement>('.map-stage')!;
   const svg = root.querySelector<SVGSVGElement>('.map-svg')!;
   const defs = svg.querySelector('defs')!;
   const cameraLayer = svg.querySelector<SVGGElement>('.map-camera')!;
-  const clusterLayer = svg.querySelector<SVGGElement>('.map-clusters')!;
   const linkLayer = svg.querySelector<SVGGElement>('.map-links')!;
   const nodeLayer = svg.querySelector<SVGGElement>('.map-nodes')!;
   const tooltip = root.querySelector<HTMLElement>('.map-tooltip')!;
@@ -103,12 +85,23 @@ export function startBrewMap(root: HTMLElement): void {
   const matchCount = root.querySelector<HTMLElement>('.map-match-count')!;
   const colorSelect = root.querySelector<HTMLSelectElement>('#map-color')!;
   const linksToggle = root.querySelector<HTMLInputElement>('#map-links')!;
-  const styleBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-style]')];
+  const leafBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-style]')];
+  const groupBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-group]')];
+  const featureBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-feature]')];
+  const dimensionLabel = root.querySelector<HTMLElement>('.map-dims')!;
+  const featureNote = root.querySelector<HTMLElement>('.map-feature-note')!;
   const defaultDetail = detail.innerHTML;
   const styleColors = new Map(data.styles.map((style) => [style.name, style.color]));
+  const styleOrder = data.styles.map((style) => style.name);
+  const featureById = new Map(data.features.map((feature) => [feature.id, feature]));
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const regions = createRegions(svg.querySelector<SVGGElement>('.map-regions')!);
+  const flavor = createFlavor(svg.querySelector<SVGGElement>('.map-flavor')!, reducedMotion);
+  const timeline = createTimeline(svg.querySelector<SVGGElement>('.map-timeline')!);
 
-  let layout: LayoutMode = 'similarity';
+  let mode: MapView = 'style';
+  // Flavor features on the axes, in x, y, z order.
+  let chosen: FeatureDef[] = data.defaultFeatures.map((id) => featureById.get(id)!);
   let colorMode: ColorMode = 'style';
   let alpha = 1;
   let hovered: NodeView | null = null;
@@ -119,24 +112,32 @@ export function startBrewMap(root: HTMLElement): void {
   let size = { width: stageRect.width, height: stageRect.height };
   let camera: Camera = { x: size.width / 2, y: size.height / 2, k: 1 };
   let target: Camera = { ...camera };
-  // The camera keeps every visible batch in view until the user pans or zooms.
+  // Zoom that fits the whole current view. Style groups open up relative to it.
+  let fitZoom = 1;
+  // In the flavor view circles and labels keep their on-screen size when zooming in, so close batches separate.
+  let symbolScale = 1;
+  // The camera keeps the whole view in sight until the user pans or zooms.
   let autoFit = true;
   // The camera keeps the selected batch centred while the layout settles.
   let followSelected = false;
   let frame = 0;
+  // Where batches start from when the flavor or timeline view moves them to new places.
+  const morphFrom = new Map<NodeView, Placement>();
+  let morphStart = 0;
 
   const views: NodeView[] = data.nodes.map((node, index) => {
     const radius = 16 + 10 * Math.sqrt(Math.min(node.liters, 40) / 40);
     const angle = (index / data.nodes.length) * Math.PI * 2;
     const group = svgElement('g', { class: 'map-node', tabindex: 0, role: 'button', 'aria-label': node.name + ', ' + node.style });
+    const disc = svgElement('g', { class: 'node-disc' });
     const fill = svgElement('circle', { class: 'node-fill', r: radius });
     const ring = svgElement('circle', { class: 'node-ring', r: radius });
-    group.append(svgElement('circle', { class: 'node-halo', r: radius + 8 }), fill);
+    disc.append(svgElement('circle', { class: 'node-halo', r: radius + 8 }), fill);
     if (node.thumb) {
       const clip = svgElement('clipPath', { id: 'map-clip-' + index });
       clip.append(svgElement('circle', { r: radius - 2 }));
       defs.append(clip);
-      group.append(svgElement('image', {
+      disc.append(svgElement('image', {
         href: node.thumb,
         x: -radius,
         y: -radius,
@@ -146,30 +147,34 @@ export function startBrewMap(root: HTMLElement): void {
         'clip-path': 'url(#map-clip-' + index + ')',
       }));
     }
+    disc.append(ring);
     const label = svgElement('text', { class: 'node-label', y: radius + 15 });
     labelLines(node.name).forEach((line, lineIndex) => {
       const span = svgElement('tspan', lineIndex === 0 ? { x: 0 } : { x: 0, dy: 13, class: 'node-sublabel' });
       span.textContent = line;
       label.append(span);
     });
-    group.append(ring, label);
+    group.append(disc, label);
     nodeLayer.append(group);
-    // Measure the label once so the layout can keep labels from overlapping.
-    const labelBox = label.getBBox();
-    const halfWidth = Math.max(radius, labelBox.width / 2);
-    const bottom = Math.max(radius, labelBox.y + labelBox.height);
-    const box = { halfWidth, halfHeight: (bottom + radius) / 2, offsetY: (bottom - radius) / 2 };
+    // Measure the label once so the layouts can keep labels from overlapping.
+    const measured = label.getBBox();
+    const halfWidth = Math.max(radius, measured.width / 2);
+    const bottom = Math.max(radius, measured.y + measured.height);
+    const fullBox = { halfWidth, halfHeight: (bottom + radius) / 2, offsetY: (bottom - radius) / 2 };
 
     const neighbors = data.nodes
       .map((_, other) => other)
       .filter((other) => other !== index)
       .sort((a, b) => data.similarity[index][b] - data.similarity[index][a]);
     return {
-      node, index, neighbors, group, fill, ring, radius, box,
+      node, index, neighbors, group, disc, fill, ring, label, radius, fullBox,
+      box: fullBox,
+      labelBox: { x: measured.x, y: measured.y, width: measured.width, height: measured.height },
       x: Math.cos(angle) * 60, y: Math.sin(angle) * 60, vx: 0, vy: 0,
-      fixed: false, active: true, matches: true,
+      fixed: false, active: true, matches: true, scale: 1, depth: 0,
     };
   });
+  let drawOrder = [...views];
 
   const linksByPair = new Map<string, Link>();
   for (const view of views) {
@@ -186,35 +191,85 @@ export function startBrewMap(root: HTMLElement): void {
     linkLayer.append(link.line);
   }
 
-  let clusters: { style: string; label: SVGTextElement }[] = [];
+  // ---- Layout and drawing -------------------------------------------------
 
-  // ---- Drawing -------------------------------------------------------------
+  function usesForces(): boolean {
+    return mode === 'style' || mode === 'similarity';
+  }
 
   function requestFrame() {
     if (!frame && !document.hidden) frame = requestAnimationFrame(step);
   }
 
-  function step() {
+  function step(now: number) {
     frame = 0;
-    if (alpha > ALPHA_MIN) {
-      tick(views, data.similarity, layout, alpha);
-      alpha *= ALPHA_DECAY;
+    let moving = false;
+    if (usesForces()) {
+      if (alpha > ALPHA_MIN) {
+        tick(views, data.similarity, mode === 'style' ? 'anchors' : 'springs', alpha);
+        alpha *= ALPHA_DECAY;
+        moving = true;
+      }
+      moving = restoreScale() || moving;
+    } else {
+      const turning = mode === 'flavor' && flavor.turn();
+      moving = place(now) || turning;
     }
-    if (autoFit) target = fitCamera(views.filter((view) => view.active));
+    const fit = fitCamera(contentBounds());
+    fitZoom = fit.k;
+    if (autoFit) target = fit;
     if (followSelected && selected) target = centeredOn(selected, target.k);
     const cameraMoving = moveCamera();
     render();
-    if (alpha > ALPHA_MIN || cameraMoving) requestFrame();
+    if (moving || cameraMoving) requestFrame();
   }
 
   function reheat(value: number) {
     alpha = Math.max(alpha, value);
     // Without animation, settle the layout at once.
     while (reducedMotion && alpha > ALPHA_MIN) {
-      tick(views, data.similarity, layout, alpha);
+      tick(views, data.similarity, mode === 'style' ? 'anchors' : 'springs', alpha);
       alpha *= ALPHA_DECAY;
     }
     requestFrame();
+  }
+
+  // The force layouts draw every batch at full size; batches coming from another view grow back.
+  function restoreScale(): boolean {
+    let growing = false;
+    for (const view of views) {
+      view.depth = 0;
+      if (Math.abs(1 - view.scale) < 0.002) {
+        view.scale = 1;
+      } else {
+        view.scale += (1 - view.scale) * (reducedMotion ? 1 : SCALE_EASE);
+        growing = true;
+      }
+    }
+    return growing;
+  }
+
+  function beginMorph() {
+    morphStart = performance.now();
+    for (const view of views) morphFrom.set(view, { x: view.x, y: view.y, scale: view.scale, depth: view.depth });
+  }
+
+  // Moves batches to the places the flavor or timeline view gives them, easing in after a change.
+  function place(now: number): boolean {
+    const progress = reducedMotion ? 1 : clamp((now - morphStart) / MORPH_MS, 0, 1);
+    const eased = easeInOut(progress);
+    for (const view of views) {
+      const goal = mode === 'flavor' ? flavor.placement(view) : timeline.placement(view);
+      if (!goal) continue;
+      const from = morphFrom.get(view) ?? goal;
+      view.x = from.x + (goal.x - from.x) * eased;
+      view.y = from.y + (goal.y - from.y) * eased;
+      view.scale = from.scale + (goal.scale - from.scale) * eased;
+      view.depth = goal.depth;
+      view.vx = 0;
+      view.vy = 0;
+    }
+    return progress < 1;
   }
 
   function moveCamera(): boolean {
@@ -234,39 +289,104 @@ export function startBrewMap(root: HTMLElement): void {
   function render() {
     cameraLayer.setAttribute('transform', 'translate(' + camera.x + ' ' + camera.y + ') scale(' + camera.k + ')');
     svg.classList.toggle('is-zoomed-out', camera.k < 0.5);
+    symbolScale = mode === 'flavor' ? 1 / Math.max(1, camera.k / fitZoom) : 1;
     for (const view of views) {
-      view.group.setAttribute('transform', 'translate(' + view.x.toFixed(1) + ' ' + view.y.toFixed(1) + ')');
+      view.group.setAttribute('transform', 'translate(' + view.x.toFixed(1) + ' ' + view.y.toFixed(1) + ') scale(' + symbolScale.toFixed(4) + ')');
+      view.disc.setAttribute('transform', 'scale(' + view.scale.toFixed(3) + ')');
+      // The label keeps its size and follows the bottom of the circle.
+      view.label.setAttribute('transform', 'translate(0 ' + (view.radius * (view.scale - 1)).toFixed(1) + ')');
     }
-    for (const link of links) {
-      link.line.setAttribute('x1', link.a.x.toFixed(1));
-      link.line.setAttribute('y1', link.a.y.toFixed(1));
-      link.line.setAttribute('x2', link.b.x.toFixed(1));
-      link.line.setAttribute('y2', link.b.y.toFixed(1));
+    if (mode === 'similarity') {
+      for (const link of links) {
+        link.line.setAttribute('x1', link.a.x.toFixed(1));
+        link.line.setAttribute('y1', link.a.y.toFixed(1));
+        link.line.setAttribute('x2', link.b.x.toFixed(1));
+        link.line.setAttribute('y2', link.b.y.toFixed(1));
+      }
     }
-    for (const cluster of clusters) {
-      const members = views.filter((view) => view.active && view.node.style === cluster.style);
-      const top = Math.min(...members.map((view) => view.y - view.radius));
-      const centerX = members.reduce((sum, view) => sum + view.x, 0) / members.length;
-      cluster.label.setAttribute('x', centerX.toFixed(1));
-      cluster.label.setAttribute('y', (top - 10).toFixed(1));
+    if (mode === 'style') regions.render(camera.k / fitZoom);
+    if (mode === 'flavor') {
+      flavor.render();
+      if (flavor.dimensions === 3) drawNearestLast();
+      cullLabels();
     }
     positionTooltip();
   }
 
-  function fitCamera(list: NodeView[]): Camera {
-    if (list.length === 0 || size.width === 0) return target;
-    const padding = 40;
-    // Boxes cover each circle and its label. The style layout adds a cluster title above.
-    const minX = Math.min(...list.map((view) => view.x - view.box.halfWidth));
-    const maxX = Math.max(...list.map((view) => view.x + view.box.halfWidth));
-    const minY = Math.min(...list.map((view) => view.y + view.box.offsetY - view.box.halfHeight - (layout === 'style' ? 28 : 0)));
-    const maxY = Math.max(...list.map((view) => view.y + view.box.offsetY + view.box.halfHeight));
+  // Nearer batches are drawn over farther ones in the 3D view.
+  function drawNearestLast() {
+    const order = [...views].sort((a, b) => a.depth - b.depth);
+    if (order.every((view, index) => view === drawOrder[index])) return;
+    drawOrder = order;
+    nodeLayer.append(...order.map((view) => view.group));
+  }
+
+  function discBounds(view: NodeView): Bounds {
+    const radius = view.radius * view.scale * symbolScale;
+    return { minX: view.x - radius, maxX: view.x + radius, minY: view.y - radius, maxY: view.y + radius };
+  }
+
+  function labelBounds(view: NodeView): Bounds {
+    const { x, y, width, height } = view.labelBox;
+    const top = y + view.radius * (view.scale - 1);
+    return {
+      minX: view.x + x * symbolScale,
+      maxX: view.x + (x + width) * symbolScale,
+      minY: view.y + top * symbolScale,
+      maxY: view.y + (top + height) * symbolScale,
+    };
+  }
+
+  // Flavor values decide where batches sit, so labels can collide. Labels are shown in priority order
+  // and left out where they would cover a label already shown or another batch.
+  function cullLabels() {
+    const searching = search.value.trim() !== '';
+    const active = views.filter((view) => view.active);
+    const rank = (view: NodeView) => (view === selected ? 4 : 0) + (searching && view.matches ? 2 : 0) + view.scale;
+    const discs = active.map((view) => ({ view, bounds: discBounds(view) }));
+    const shown: Bounds[] = [];
+    for (const view of [...active].sort((a, b) => rank(b) - rank(a))) {
+      const bounds = labelBounds(view);
+      const covered = shown.some((other) => overlaps(bounds, other))
+        || discs.some((disc) => disc.view !== view && overlaps(bounds, disc.bounds));
+      view.label.classList.toggle('is-culled', covered);
+      if (!covered) shown.push(bounds);
+    }
+  }
+
+  function boxBounds(list: NodeView[]): Bounds | null {
+    if (list.length === 0) return null;
+    return {
+      minX: Math.min(...list.map((view) => view.x - view.box.halfWidth)),
+      maxX: Math.max(...list.map((view) => view.x + view.box.halfWidth)),
+      minY: Math.min(...list.map((view) => view.y + view.box.offsetY - view.box.halfHeight)),
+      maxY: Math.max(...list.map((view) => view.y + view.box.offsetY + view.box.halfHeight)),
+    };
+  }
+
+  function contentBounds(): Bounds | null {
+    if (mode === 'flavor') return flavor.bounds();
+    if (mode === 'timeline') return timeline.bounds();
+    const nodes = boxBounds(views.filter((view) => view.active));
+    const outlines = mode === 'style' ? regions.bounds() : null;
+    if (!nodes || !outlines) return nodes;
+    return {
+      minX: Math.min(nodes.minX, outlines.minX),
+      maxX: Math.max(nodes.maxX, outlines.maxX),
+      minY: Math.min(nodes.minY, outlines.minY),
+      maxY: Math.max(nodes.maxY, outlines.maxY),
+    };
+  }
+
+  function fitCamera(bounds: Bounds | null, maxZoom = FIT_MAX_ZOOM): Camera {
+    if (!bounds || size.width === 0) return target;
+    const padding = 32;
     const k = clamp(
-      Math.min((size.width - padding * 2) / (maxX - minX), (size.height - padding * 2) / (maxY - minY)),
+      Math.min((size.width - padding * 2) / (bounds.maxX - bounds.minX), (size.height - padding * 2) / (bounds.maxY - bounds.minY)),
       MIN_ZOOM,
-      FIT_MAX_ZOOM,
+      maxZoom,
     );
-    return { k, x: size.width / 2 - ((minX + maxX) / 2) * k, y: size.height / 2 - ((minY + maxY) / 2) * k };
+    return { k, x: size.width / 2 - ((bounds.minX + bounds.maxX) / 2) * k, y: size.height / 2 - ((bounds.minY + bounds.maxY) / 2) * k };
   }
 
   function centeredOn(view: NodeView, k: number): Camera {
@@ -301,6 +421,15 @@ export function startBrewMap(root: HTMLElement): void {
     }
   }
 
+  function zoomToRegion(key: string) {
+    const bounds = regions.bounds(key);
+    if (!bounds) return;
+    autoFit = false;
+    followSelected = false;
+    target = fitCamera(bounds, REGION_MAX_ZOOM);
+    requestFrame();
+  }
+
   function fitAll() {
     followSelected = false;
     autoFit = true;
@@ -321,9 +450,15 @@ export function startBrewMap(root: HTMLElement): void {
       view.ring.style.stroke = color;
       view.fill.style.fill = color;
     }
+    timeline.paint(colorOf);
     root.querySelectorAll<HTMLElement>('[data-legend]').forEach((legend) => {
       legend.hidden = legend.dataset.legend !== colorMode;
     });
+  }
+
+  // Whether a batch's place in the flavor view rests on an estimated value.
+  function placedByEstimate(view: NodeView): boolean {
+    return chosen.some((feature) => feature.estimatedBy.some((field) => view.node.estimated.includes(field)));
   }
 
   function updateClasses() {
@@ -331,46 +466,69 @@ export function startBrewMap(root: HTMLElement): void {
     const close = new Set(focus ? focus.neighbors.slice(0, NEIGHBORS_SHOWN) : []);
     const searching = search.value.trim() !== '';
     for (const view of views) {
-      view.group.classList.toggle('is-hidden', !view.active);
-      view.group.classList.toggle('is-dim', searching && !view.matches);
-      view.group.classList.toggle('is-selected', view === selected);
-      view.group.classList.toggle('is-hovered', view === hovered);
-      view.group.classList.toggle('is-neighbor', close.has(view.index));
+      const classes = view.group.classList;
+      classes.toggle('is-hidden', !view.active);
+      classes.toggle('is-dim', searching && !view.matches);
+      classes.toggle('is-selected', view === selected);
+      classes.toggle('is-hovered', view === hovered);
+      classes.toggle('is-neighbor', close.has(view.index));
+      classes.toggle('is-estimated', mode === 'flavor' && placedByEstimate(view));
       view.group.setAttribute('tabindex', view.active ? '0' : '-1');
+      const row = mode === 'timeline' ? timeline.rowOf(view) : undefined;
+      row?.classList.toggle('is-dim', searching && !view.matches);
+      row?.classList.toggle('is-selected', view === selected);
+      row?.classList.toggle('is-hovered', view === hovered);
     }
     for (const link of links) {
       const visible = link.a.active && link.b.active;
       const touchesFocus = (link.a === focus && close.has(link.b.index)) || (link.b === focus && close.has(link.a.index));
       link.line.classList.toggle('is-hidden', !visible);
-      link.line.classList.toggle('is-base', visible && link.base && linksToggle.checked && layout === 'similarity');
+      link.line.classList.toggle('is-base', visible && link.base && linksToggle.checked);
       link.line.classList.toggle('is-active', visible && touchesFocus);
     }
   }
 
+  // Rebuilds the current view for the enabled styles.
   function applyLayout() {
-    const activeStyles = data.styles
-      .map((style) => style.name)
-      .filter((name) => views.some((view) => view.active && view.node.style === name));
-    const groups = activeStyles.map((style) => views.filter((view) => view.active && view.node.style === style));
-    const slots = styleSlots(groups);
-    for (const view of views) view.anchor = undefined;
-    if (layout === 'style') {
-      groups.forEach((members, groupIndex) => {
-        members.forEach((view, memberIndex) => { view.anchor = slots[groupIndex][memberIndex]; });
-      });
+    const enabled = new Set(leafBoxes.filter((box) => box.checked).map((box) => box.dataset.style));
+    const unplaced: NodeView[] = [];
+    for (const view of views) {
+      view.active = enabled.has(view.node.style);
+      // The flavor view can only place batches that have a value on every chosen axis.
+      if (mode === 'flavor' && view.active && chosen.some((feature) => view.node.features[feature.id] == null)) {
+        view.active = false;
+        unplaced.push(view);
+      }
+      view.anchor = undefined;
+      view.label.classList.remove('is-culled');
     }
-
-    clusters = layout === 'style'
-      ? activeStyles.map((style) => {
-        const label = svgElement('text', { class: 'map-cluster' });
-        label.textContent = style;
-        return { style, label };
-      })
-      : [];
-    clusterLayer.replaceChildren(...clusters.map((cluster) => cluster.label));
-    autoFit = !followSelected;
-    reheat(1);
+    if (selected && !enabled.has(selected.node.style)) select(null);
+    svg.dataset.view = mode;
+    regions.clear();
+    if (mode === 'style') regions.build(views, styleOrder, size.width / size.height || 1.6);
+    if (mode === 'flavor') flavor.build(views, chosen);
+    if (mode === 'timeline') timeline.build(views, colorOf);
+    const missing = chosen.filter((feature) => unplaced.some((view) => view.node.features[feature.id] == null));
+    featureNote.textContent = unplaced.length > 0
+      ? 'Not shown, no ' + missing.map((feature) => feature.label.toLowerCase()).join(' or ') + ' value: '
+        + unplaced.map((view) => view.node.name).join(', ')
+      : '';
+    autoFit = true;
+    followSelected = false;
+    if (usesForces()) {
+      reheat(1);
+    } else {
+      beginMorph();
+      requestFrame();
+    }
     updateClasses();
+  }
+
+  function applyView() {
+    root.querySelectorAll<HTMLElement>('[data-for-view]').forEach((element) => {
+      element.hidden = !element.dataset.forView!.split(' ').includes(mode);
+    });
+    applyLayout();
   }
 
   function applySearch() {
@@ -379,14 +537,57 @@ export function startBrewMap(root: HTMLElement): void {
     const count = views.filter((view) => view.active && view.matches).length;
     matchCount.textContent = terms.length > 0 ? count + (count === 1 ? ' match' : ' matches') : '';
     updateClasses();
+    requestFrame();
+  }
+
+  // A group box is checked when all its styles are, and shows a dash when only some are.
+  function syncGroupBoxes() {
+    for (const box of groupBoxes) {
+      const leaves = leafBoxes.filter((leaf) => leaf.dataset.path!.startsWith(box.dataset.group + ' › '));
+      const checked = leaves.filter((leaf) => leaf.checked).length;
+      box.checked = checked === leaves.length;
+      box.indeterminate = checked > 0 && checked < leaves.length;
+    }
   }
 
   function applyFilters() {
-    const enabled = new Set(styleBoxes.filter((box) => box.checked).map((box) => box.dataset.style));
-    for (const view of views) view.active = enabled.has(view.node.style);
-    if (selected && !selected.active) select(null);
+    syncGroupBoxes();
     applyLayout();
     applySearch();
+  }
+
+  function syncFeatureBoxes() {
+    for (const box of featureBoxes) {
+      const position = chosen.findIndex((feature) => feature.id === box.dataset.feature);
+      box.checked = position >= 0;
+      // At most three axes, and never none.
+      box.disabled = position < 0 ? chosen.length >= MAX_FEATURES : chosen.length === 1;
+      box.parentElement!.querySelector('.axis-tag')!.textContent = position >= 0 ? AXIS_NAMES[position] : '';
+    }
+    dimensionLabel.textContent = chosen.length + 'D';
+  }
+
+  function tooltipNumbers(node: MapNode): string {
+    if (mode === 'flavor') {
+      return chosen.map((feature) => {
+        const value = node.features[feature.id];
+        if (value == null) return feature.label + ' unknown';
+        const approx = feature.estimatedBy.some((field) => node.estimated.includes(field)) ? '≈' : '';
+        return feature.label + ' ' + approx + formatFeature(feature, value) + ' ' + feature.unit;
+      }).join(' · ');
+    }
+    if (mode === 'timeline') {
+      return DATE_FIELDS
+        .filter(([, field]) => node.dates[field])
+        .map(([label, field]) => label + ' ' + (node.dates.estimated.includes(field) ? '≈' : '') + node.dates[field])
+        .join(' · ');
+    }
+    const approx = (field: string) => (node.estimated.includes(field) ? '≈' : '');
+    return [
+      node.stats.abv != null ? 'ABV ' + approx('abv') + node.stats.abv.toFixed(1) + '%' : '',
+      node.stats.ibu != null ? 'IBU ' + approx('ibu') + node.stats.ibu.toFixed(0) : '',
+      node.stats.srm != null ? 'SRM ' + approx('srm') + node.stats.srm.toFixed(0) : '',
+    ].filter(Boolean).join(' · ');
   }
 
   function showTooltip(view: NodeView | null) {
@@ -394,14 +595,10 @@ export function startBrewMap(root: HTMLElement): void {
     tooltip.hidden = view === null;
     if (view) {
       const node = view.node;
-      const numbers = [
-        node.abv != null ? 'ABV ' + node.abv + '%' : '',
-        node.ibu != null ? 'IBU ' + node.ibu : '',
-        node.srm != null ? 'SRM ' + node.srm : '',
-      ].filter(Boolean).join(' · ');
+      const numbers = tooltipNumbers(node);
       tooltip.innerHTML = '<strong>' + escapeHtml(node.name) + '</strong>'
-        + '<span>' + escapeHtml(node.style + ' · ' + (node.date || node.status)) + '</span>'
-        + (numbers ? '<span>' + numbers + '</span>' : '');
+        + '<span>' + escapeHtml(node.style + ' · ' + (node.dates.brew ?? node.status)) + '</span>'
+        + (numbers ? '<span>' + escapeHtml(numbers) + '</span>' : '');
       positionTooltip();
     }
     updateClasses();
@@ -410,7 +607,7 @@ export function startBrewMap(root: HTMLElement): void {
   function positionTooltip() {
     if (!hovered) return;
     const x = clamp(hovered.x * camera.k + camera.x, 110, size.width - 110);
-    const y = (hovered.y - hovered.radius) * camera.k + camera.y;
+    const y = (hovered.y - hovered.radius * hovered.scale * symbolScale) * camera.k + camera.y;
     tooltip.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, calc(-100% - 10px))';
   }
 
@@ -418,11 +615,13 @@ export function startBrewMap(root: HTMLElement): void {
     selected = view;
     followSelected = false;
     if (view && !view.active) {
-      const box = styleBoxes.find((candidate) => candidate.dataset.style === view.node.style);
-      if (box) box.checked = true;
-      applyFilters();
+      const box = leafBoxes.find((candidate) => candidate.dataset.style === view.node.style);
+      if (box && !box.checked) {
+        box.checked = true;
+        applyFilters();
+      }
     }
-    if (view && center) {
+    if (view && view.active && center) {
       autoFit = false;
       followSelected = true;
       target = centeredOn(view, Math.max(target.k, 1.1));
@@ -438,23 +637,32 @@ export function startBrewMap(root: HTMLElement): void {
       return;
     }
     const node = selected.node;
-    const stats = [
-      ['OG', node.og],
-      ['ABV', node.abv != null ? node.abv + '%' : null],
-      ['IBU', node.ibu],
-      ['SRM', node.srm],
-    ].filter(([, value]) => value != null);
+    const approx = (field: string) => (node.estimated.includes(field) ? '≈' : '');
+    const stats: [string, string][] = [];
+    if (node.stats.og != null) stats.push(['OG', approx('og') + node.stats.og.toFixed(3)]);
+    if (node.stats.fg != null) stats.push(['FG', approx('fg') + node.stats.fg.toFixed(3)]);
+    if (node.stats.abv != null) stats.push(['ABV', approx('abv') + node.stats.abv.toFixed(1) + '%']);
+    if (node.stats.ibu != null) stats.push(['IBU', approx('ibu') + node.stats.ibu.toFixed(0)]);
+    if (node.stats.srm != null) stats.push(['SRM', approx('srm') + node.stats.srm.toFixed(0)]);
+    const dates: [string, string][] = DATE_FIELDS
+      .filter(([, field]) => node.dates[field])
+      .map(([label, field]) => [label, (node.dates.estimated.includes(field) ? '≈' : '') + node.dates[field]]);
+    if (!node.dates.finished && node.dates.ongoing) dates.push(['Finished', 'not yet']);
+    const estimated = node.estimated.length > 0 || node.dates.estimated.length > 0;
+    const list = (items: [string, string][], className: string) => (items.length > 0
+      ? '<dl class="' + className + '">' + items.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + escapeHtml(value) + '</dd></div>').join('') + '</dl>'
+      : '');
     const similar = selected.neighbors.slice(0, 4).map((index) => ({
       view: views[index],
       score: Math.round(data.similarity[selected!.index][index] * 100),
     }));
     detail.innerHTML = (node.photo ? '<img class="detail-photo" src="' + node.photo + '" alt="" />' : '')
-      + '<p class="detail-style"><span class="map-swatch" style="background:' + (styleColors.get(node.style) ?? NO_DATA_COLOR) + '"></span>' + escapeHtml(node.style) + '</p>'
+      + '<p class="detail-style"><span class="map-swatch" style="background:' + (styleColors.get(node.style) ?? NO_DATA_COLOR) + '"></span>' + escapeHtml(node.path.join(' › ')) + '</p>'
       + '<h2><a href="' + node.url + '">' + escapeHtml(node.name) + '</a></h2>'
-      + '<p class="detail-meta">' + escapeHtml([node.status, node.date, node.liters + ' L'].filter(Boolean).join(' · ')) + '</p>'
-      + (stats.length > 0
-        ? '<dl class="detail-stats">' + stats.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>'
-        : '')
+      + '<p class="detail-meta">' + escapeHtml(node.status + ' · ' + node.liters + ' L') + '</p>'
+      + list(stats, 'detail-stats')
+      + list(dates, 'detail-stats detail-dates')
+      + (estimated ? '<p class="detail-note">≈ estimated where the recipe left a value blank. Estimates are used only on this map.</p>' : '')
       + '<h3>Most similar</h3><ol class="detail-similar">'
       + similar.map(({ view, score }) => '<li><button type="button" data-index="' + view.index + '"><span>' + escapeHtml(view.node.name) + '</span><span class="similar-score">' + score + '%</span></button></li>').join('')
       + '</ol><a class="detail-open" href="' + node.url + '">Open recipe →</a>';
@@ -471,9 +679,18 @@ export function startBrewMap(root: HTMLElement): void {
     return { x: (point.x - camera.x) / camera.k, y: (point.y - camera.y) / camera.k };
   }
 
+  // The batch under an element: its circle, or its row in the timeline.
   function viewOf(element: EventTarget | null): NodeView | undefined {
-    const group = element instanceof Element ? element.closest('.map-node') : null;
-    return views.find((view) => view.group === group);
+    if (!(element instanceof Element)) return undefined;
+    const group = element.closest('.map-node');
+    if (group) return views.find((view) => view.group === group);
+    const row = element.closest<SVGElement>('[data-node]');
+    return row ? views[Number(row.dataset.node)] : undefined;
+  }
+
+  function regionOf(element: EventTarget | null): string | null {
+    if (!(element instanceof Element) || !element.closest('.region-label')) return null;
+    return element.closest<SVGGElement>('.map-region')?.dataset.region ?? null;
   }
 
   function startPinch() {
@@ -496,15 +713,17 @@ export function startBrewMap(root: HTMLElement): void {
       return;
     }
     if (pointers.size > 1) return;
-    const view = viewOf(event.target);
-    stopCameraMotion();
-    if (view) {
-      gesture = { kind: 'node', view, pointerId: event.pointerId, start: point, moved: false };
-      view.fixed = true;
-    } else {
-      gesture = { kind: 'pan', last: point, start: point, moved: false };
-      stage.classList.add('is-panning');
+    const pressed = viewOf(event.target) ?? null;
+    if (pressed && usesForces()) {
+      stopCameraMotion();
+      gesture = { kind: 'node', view: pressed, pointerId: event.pointerId, start: point, moved: false };
+      pressed.fixed = true;
+      return;
     }
+    const rotating = mode === 'flavor' && flavor.dimensions === 3;
+    if (!rotating) stopCameraMotion();
+    gesture = { kind: rotating ? 'rotate' : 'pan', last: point, start: point, moved: false, pressed, region: regionOf(event.target) };
+    stage.classList.add('is-panning');
   });
 
   svg.addEventListener('pointermove', (event) => {
@@ -516,9 +735,14 @@ export function startBrewMap(root: HTMLElement): void {
       const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const k = clamp(gesture.startZoom * Math.hypot(a.x - b.x, a.y - b.y) / gesture.startDistance, MIN_ZOOM, MAX_ZOOM);
       setCamera({ k, x: middle.x - gesture.world.x * k, y: middle.y - gesture.world.y * k });
-    } else if (gesture?.kind === 'pan') {
+    } else if (gesture?.kind === 'pan' || gesture?.kind === 'rotate') {
       gesture.moved ||= Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) > CLICK_TOLERANCE;
-      setCamera({ k: camera.k, x: camera.x + point.x - gesture.last.x, y: camera.y + point.y - gesture.last.y });
+      if (gesture.kind === 'pan') {
+        setCamera({ k: camera.k, x: camera.x + point.x - gesture.last.x, y: camera.y + point.y - gesture.last.y });
+      } else {
+        flavor.rotate((point.x - gesture.last.x) * DRAG_TURN, (point.y - gesture.last.y) * DRAG_TURN);
+        requestFrame();
+      }
       gesture.last = point;
     } else if (gesture?.kind === 'node' && event.pointerId === gesture.pointerId) {
       gesture.moved ||= Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) > CLICK_TOLERANCE;
@@ -538,7 +762,7 @@ export function startBrewMap(root: HTMLElement): void {
     if (released?.kind === 'pinch') {
       // Lifting one finger of a pinch continues as a pan with the other.
       const remaining = [...pointers.values()][0];
-      gesture = remaining ? { kind: 'pan', last: remaining, start: remaining, moved: true } : null;
+      gesture = remaining ? { kind: 'pan', last: remaining, start: remaining, moved: true, pressed: null, region: null } : null;
       return;
     }
     if (released?.kind === 'node') {
@@ -546,8 +770,9 @@ export function startBrewMap(root: HTMLElement): void {
       released.view.fixed = false;
       if (released.moved) reheat(0.2);
       else if (event.type === 'pointerup') select(released.view);
-    } else if (released?.kind === 'pan' && !released.moved && event.type === 'pointerup') {
-      select(null);
+    } else if (released && !released.moved && event.type === 'pointerup') {
+      if (released.region) zoomToRegion(released.region);
+      else select(released.pressed);
     }
     gesture = null;
     stage.classList.remove('is-panning', 'is-dragging');
@@ -564,20 +789,23 @@ export function startBrewMap(root: HTMLElement): void {
   }, { passive: false });
 
   svg.addEventListener('dblclick', (event) => {
-    if (viewOf(event.target)) {
-      window.location.href = viewOf(event.target)!.node.url;
+    const view = viewOf(event.target);
+    if (view) {
+      window.location.href = view.node.url;
       return;
     }
     zoomAt(stagePoint(event), event.shiftKey ? 1 / 1.8 : 1.8, true);
   });
 
+  svg.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse' || gesture) return;
+    const view = viewOf(event.target);
+    if (view && view !== hovered && view.active) showTooltip(view);
+  });
+  svg.addEventListener('pointerout', (event) => {
+    if (hovered && viewOf(event.relatedTarget) !== hovered) showTooltip(null);
+  });
   for (const view of views) {
-    view.group.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'mouse' && !gesture) showTooltip(view);
-    });
-    view.group.addEventListener('pointerleave', () => {
-      if (hovered === view) showTooltip(null);
-    });
     view.group.addEventListener('focus', () => {
       if (view.group.matches(':focus-visible')) showTooltip(view);
     });
@@ -594,9 +822,15 @@ export function startBrewMap(root: HTMLElement): void {
       return;
     }
     const center = { x: size.width / 2, y: size.height / 2 };
-    const pan = (dx: number, dy: number) => {
+    // Arrows pan the map, or turn the cube in the 3D flavor view.
+    const arrow = (dx: number, dy: number) => {
+      if (mode === 'flavor' && flavor.dimensions === 3) {
+        flavor.rotate(dx * KEY_TURN, dy * KEY_TURN);
+        requestFrame();
+        return;
+      }
       stopCameraMotion();
-      target = { ...target, x: target.x + dx, y: target.y + dy };
+      target = { ...target, x: target.x - dx * 80, y: target.y - dy * 80 };
       requestFrame();
     };
     const actions: Record<string, () => void> = {
@@ -604,10 +838,10 @@ export function startBrewMap(root: HTMLElement): void {
       '=': () => zoomAt(center, BUTTON_ZOOM, true),
       '-': () => zoomAt(center, 1 / BUTTON_ZOOM, true),
       '0': fitAll,
-      ArrowLeft: () => pan(80, 0),
-      ArrowRight: () => pan(-80, 0),
-      ArrowUp: () => pan(0, 80),
-      ArrowDown: () => pan(0, -80),
+      ArrowLeft: () => arrow(-1, 0),
+      ArrowRight: () => arrow(1, 0),
+      ArrowUp: () => arrow(0, -1),
+      ArrowDown: () => arrow(0, 1),
       Escape: () => select(null),
     };
     const action = actions[event.key];
@@ -644,26 +878,42 @@ export function startBrewMap(root: HTMLElement): void {
     if (matches.length === 0) return;
     autoFit = false;
     followSelected = false;
-    target = fitCamera(matches);
+    target = fitCamera(boxBounds(matches));
     requestFrame();
     if (matches.length === 1) select(matches[0]);
   });
 
-  root.querySelectorAll<HTMLInputElement>('input[name="map-layout"]').forEach((radio) => {
+  root.querySelectorAll<HTMLInputElement>('input[name="map-view"]').forEach((radio) => {
     radio.addEventListener('change', () => {
-      layout = radio.value as LayoutMode;
-      applyLayout();
+      mode = radio.value as MapView;
+      applyView();
     });
   });
+  for (const box of featureBoxes) {
+    box.addEventListener('change', () => {
+      const feature = featureById.get(box.dataset.feature!)!;
+      chosen = box.checked ? [...chosen, feature] : chosen.filter((item) => item !== feature);
+      syncFeatureBoxes();
+      applyLayout();
+    });
+  }
   colorSelect.addEventListener('change', () => {
     colorMode = colorSelect.value as ColorMode;
     paintNodes();
   });
   linksToggle.addEventListener('change', updateClasses);
-  for (const box of styleBoxes) box.addEventListener('change', applyFilters);
+  for (const box of leafBoxes) box.addEventListener('change', applyFilters);
+  for (const box of groupBoxes) {
+    box.addEventListener('change', () => {
+      for (const leaf of leafBoxes) {
+        if (leaf.dataset.path!.startsWith(box.dataset.group + ' › ')) leaf.checked = box.checked;
+      }
+      applyFilters();
+    });
+  }
   root.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => {
     button.addEventListener('click', () => {
-      for (const box of styleBoxes) box.checked = button.dataset.filter === 'all';
+      for (const box of leafBoxes) box.checked = button.dataset.filter === 'all';
       applyFilters();
     });
   });
@@ -678,9 +928,11 @@ export function startBrewMap(root: HTMLElement): void {
   }).observe(stage);
   document.addEventListener('visibilitychange', requestFrame);
 
+  syncFeatureBoxes();
+  syncGroupBoxes();
   paintNodes();
-  camera = fitCamera(views);
+  camera = fitCamera(boxBounds(views));
   target = { ...camera };
-  applyLayout();
+  applyView();
   applySearch();
 }

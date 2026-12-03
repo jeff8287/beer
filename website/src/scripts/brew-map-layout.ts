@@ -1,6 +1,6 @@
 // Force layout for the brew map. Kept free of DOM code so it can be tested on its own.
 
-export type LayoutMode = 'similarity' | 'style';
+export type ForceMode = 'springs' | 'anchors';
 export type Point = { x: number; y: number };
 
 export interface Body {
@@ -13,10 +13,18 @@ export interface Body {
   fixed: boolean;
   // Filtered-out bodies take no part in the layout.
   active: boolean;
-  // Style layout: the slot this body is pulled towards.
+  // Anchor layouts: the point this body is pulled towards.
   anchor?: Point;
   // Bounding box of the circle and its label, relative to (x, y).
   box: { halfWidth: number; halfHeight: number; offsetY: number };
+}
+
+// A group in the style hierarchy: either sub-groups or, at a leaf style, the batches themselves.
+export interface RegionTree {
+  key: string;
+  label: { width: number; height: number };
+  children: RegionTree[];
+  members: Body[];
 }
 
 const VELOCITY_KEEP = 0.6;
@@ -25,12 +33,12 @@ const CENTER_STRENGTH = 0.002;
 const ANCHOR_STRENGTH = 0.06;
 // Free space kept between the boxes of neighbouring bodies.
 const BOX_GAP = 8;
-// Style layout spacing: between members of a cluster, between clusters, and above each cluster for its title.
+// Space between batches inside a style.
 const SLOT_GAP = 12;
-const CLUSTER_GAP = 36;
-const CLUSTER_TITLE = 26;
-// Width-to-height ratio the clusters are packed into, matching the landscape map area.
-const PACKING_ASPECT = 1.6;
+// Space between a region outline and its contents, between sibling regions, and under a region title.
+export const REGION_MARGIN = 12;
+const REGION_GAP = 18;
+export const LABEL_GAP = 6;
 
 // Distance a pair settles at: near-identical batches sit side by side, unrelated ones far apart.
 // Squaring spreads the middle range, where most beer pairs fall, so close relatives stand out.
@@ -38,46 +46,135 @@ export function targetDistance(similarity: number): number {
   return 70 + 380 * (1 - similarity) ** 2;
 }
 
-// Style layout: one slot per body. Clusters flow left to right in list order and wrap into rows,
-// and the members of a cluster sit in a grid of up to two columns sized to their labels.
-export function styleSlots(groups: Body[][]): Point[][] {
-  const clusters = groups.map((members) => {
-    const columns = Math.min(members.length, 2);
-    const slotWidth = Math.max(...members.map((member) => member.box.halfWidth * 2)) + SLOT_GAP;
-    const slotHeight = Math.max(...members.map((member) => member.box.halfHeight * 2)) + SLOT_GAP;
-    const rows = Math.ceil(members.length / columns);
-    return { members, columns, slotWidth, slotHeight, width: columns * slotWidth, height: CLUSTER_TITLE + rows * slotHeight, slots: [] as Point[] };
-  });
-  const area = clusters.reduce((sum, cluster) => sum + (cluster.width + CLUSTER_GAP) * (cluster.height + CLUSTER_GAP), 0);
-  const maxRowWidth = Math.max(...clusters.map((cluster) => cluster.width), Math.sqrt(area * PACKING_ASPECT));
+interface Packed {
+  width: number;
+  height: number;
+  place(left: number, top: number): void;
+}
 
-  const rows: { clusters: typeof clusters; width: number; height: number }[] = [];
-  for (const cluster of clusters) {
+function sum(values: number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+// Batches of one style in a grid of up to two columns. Each column is as wide as its widest batch and
+// each row as tall as its tallest, so the outermost batches touch the edges of the grid.
+function memberGrid(members: Body[]): Packed {
+  const columns = Math.min(members.length, 2);
+  const rows = Math.ceil(members.length / columns);
+  const columnWidths = Array.from({ length: columns }, (_, column) =>
+    Math.max(...members.filter((_, index) => index % columns === column).map((member) => member.box.halfWidth * 2)));
+  const rowHeights = Array.from({ length: rows }, (_, row) =>
+    Math.max(...members.slice(row * columns, (row + 1) * columns).map((member) => member.box.halfHeight * 2)));
+  return {
+    width: sum(columnWidths) + SLOT_GAP * (columns - 1),
+    height: sum(rowHeights) + SLOT_GAP * (rows - 1),
+    place(left, top) {
+      members.forEach((member, index) => {
+        const column = index % columns;
+        const row = Math.floor(index / columns);
+        member.anchor = {
+          x: left + sum(columnWidths.slice(0, column)) + SLOT_GAP * column + columnWidths[column] / 2,
+          // Slots line up the boxes; a body's centre sits above its box centre by offsetY.
+          y: top + sum(rowHeights.slice(0, row)) + SLOT_GAP * row + rowHeights[row] / 2 - member.box.offsetY,
+        };
+      });
+    },
+  };
+}
+
+interface Column {
+  items: Packed[];
+  width: number;
+  height: number;
+}
+
+interface Row {
+  columns: Column[];
+  width: number;
+  height: number;
+}
+
+// Items go left to right in list order and wrap into centred rows no wider than maxRowWidth.
+// Short items stack in a column while they fit within the row height, so they fill the space beside tall ones.
+function flowRows(items: Packed[], gap: number, maxRowWidth: number): Packed {
+  const rows: Row[] = [];
+  for (const item of items) {
     const row = rows[rows.length - 1];
-    if (row && row.width + CLUSTER_GAP + cluster.width <= maxRowWidth) {
-      row.clusters.push(cluster);
-      row.width += CLUSTER_GAP + cluster.width;
-      row.height = Math.max(row.height, cluster.height);
+    const column = row?.columns[row.columns.length - 1];
+    const widening = column ? Math.max(0, item.width - column.width) : 0;
+    if (row && column && column.height + gap + item.height <= row.height && row.width + widening <= maxRowWidth) {
+      column.items.push(item);
+      column.height += gap + item.height;
+      column.width += widening;
+      row.width += widening;
+    } else if (row && row.width + gap + item.width <= maxRowWidth) {
+      row.columns.push({ items: [item], width: item.width, height: item.height });
+      row.width += gap + item.width;
+      row.height = Math.max(row.height, item.height);
     } else {
-      rows.push({ clusters: [cluster], width: cluster.width, height: cluster.height });
+      rows.push({ columns: [{ items: [item], width: item.width, height: item.height }], width: item.width, height: item.height });
     }
   }
+  const width = Math.max(...rows.map((row) => row.width));
+  return {
+    width,
+    height: rows.reduce((sum, row) => sum + row.height, 0) + gap * (rows.length - 1),
+    place(left, top) {
+      let y = top;
+      for (const row of rows) {
+        let x = left + (width - row.width) / 2;
+        for (const column of row.columns) {
+          let columnY = y;
+          for (const item of column.items) {
+            item.place(x + (column.width - item.width) / 2, columnY);
+            columnY += item.height + gap;
+          }
+          x += column.width + gap;
+        }
+        y += row.height + gap;
+      }
+    },
+  };
+}
 
-  // Centre the rows around the origin.
-  let top = -(rows.reduce((sum, row) => sum + row.height, 0) + CLUSTER_GAP * (rows.length - 1)) / 2;
-  for (const row of rows) {
-    let left = -row.width / 2;
-    for (const cluster of row.clusters) {
-      cluster.slots = cluster.members.map((member, index) => ({
-        x: left + ((index % cluster.columns) + 0.5) * cluster.slotWidth,
-        // Slots line up the boxes; a body's centre sits above its box centre by offsetY.
-        y: top + CLUSTER_TITLE + (Math.floor(index / cluster.columns) + 0.5) * cluster.slotHeight - member.box.offsetY,
-      }));
-      left += cluster.width + CLUSTER_GAP;
+// Tries every row width that ends a row after one more item and keeps the arrangement that would
+// appear largest when fitted into a frame with the given width-to-height ratio.
+function flow(items: Packed[], gap: number, aspect: number): Packed {
+  let best: Packed | undefined;
+  let bestSize = Infinity;
+  let rowWidth = -gap;
+  for (const item of items) {
+    rowWidth += gap + item.width;
+    const candidate = flowRows(items, gap, Math.max(rowWidth, ...items.map((other) => other.width)));
+    const size = Math.max(candidate.width / aspect, candidate.height);
+    if (size < bestSize) {
+      best = candidate;
+      bestSize = size;
     }
-    top += row.height + CLUSTER_GAP;
   }
-  return clusters.map((cluster) => cluster.slots);
+  return best!;
+}
+
+// A region's block: its title on top, then its contents, all inside REGION_MARGIN.
+function packRegion(region: RegionTree, aspect: number): Packed {
+  const inner = region.children.length > 0
+    ? flow(region.children.map((child) => packRegion(child, aspect)), REGION_GAP, aspect)
+    : memberGrid(region.members);
+  const header = region.label.height + LABEL_GAP;
+  return {
+    width: Math.max(inner.width, region.label.width) + REGION_MARGIN * 2,
+    height: header + inner.height + REGION_MARGIN * 2,
+    place(left, top) {
+      inner.place(left + REGION_MARGIN, top + REGION_MARGIN + header);
+    },
+  };
+}
+
+// Gives every batch an anchor so each region gets its own block, nested in its parent and clear of its siblings.
+// aspect is the width-to-height ratio of the map area the blocks should fill.
+export function packRegions(roots: RegionTree[], aspect: number): void {
+  const packed = flow(roots.map((root) => packRegion(root, aspect)), REGION_GAP * 2, aspect);
+  packed.place(-packed.width / 2, -packed.height / 2);
 }
 
 function applySprings(active: { body: Body; index: number }[], similarity: number[][], alpha: number) {
@@ -140,10 +237,14 @@ function separate(bodies: Body[], strength: number) {
   }
 }
 
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
 // One simulation step. `alpha` (1 → 0) scales the forces as the layout cools down.
-export function tick(bodies: Body[], similarity: number[][], mode: LayoutMode, alpha: number): void {
+export function tick(bodies: Body[], similarity: number[][], mode: ForceMode, alpha: number): void {
   const active = bodies.map((body, index) => ({ body, index })).filter(({ body }) => body.active);
-  if (mode === 'similarity') applySprings(active, similarity, alpha);
+  if (mode === 'springs') applySprings(active, similarity, alpha);
   else applyAnchors(active, alpha);
 
   for (const { body } of active) {
@@ -160,8 +261,4 @@ export function tick(bodies: Body[], similarity: number[][], mode: LayoutMode, a
   // Bodies first travel freely to their places, then overlaps are resolved as the layout cools
   // (no pushing above alpha 0.5, full pushing below 0.25).
   separate(active.map(({ body }) => body), clamp01((0.5 - alpha) * 4));
-}
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value));
 }
