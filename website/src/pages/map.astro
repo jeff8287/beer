@@ -1,0 +1,400 @@
+---
+import { getCollection } from 'astro:content';
+import { getImage } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import { srmToColor } from '../utils/calc';
+import { canonicalIngredient } from '../utils/ingredients';
+import { loadPhoto } from '../utils/photos';
+import { compareRecipes, recipeStats, statusColors } from '../utils/recipes';
+import { similarityMatrix } from '../utils/similarity';
+
+const base = import.meta.env.BASE_URL;
+const recipes = (await getCollection('recipes')).sort(compareRecipes);
+const similarity = similarityMatrix(recipes).map((row) => row.map((value) => Number(value.toFixed(3))));
+
+const categoryOf = (id: string) => id.split('/')[0];
+const categoryLabels: Record<string, string> = { beer: 'Beer', makgeoli: 'Makgeoli', mead: 'Mead' };
+const categoryOrder = Object.keys(categoryLabels);
+const palette = [
+  '#4e79a7', '#f28e2b', '#e15759', '#59a14f', '#b07aa1', '#9c755f', '#edc948',
+  '#76b7b2', '#ff9da7', '#1b9e77', '#d95f02', '#7570b3', '#e7298a', '#66a61e',
+];
+
+// Styles by category, then pale to dark by average SRM. The same order places the style clusters on the map.
+const styleGroups = new Map<string, { name: string; category: string; count: number; srms: number[] }>();
+for (const recipe of recipes) {
+  const name = recipe.data.style.trim();
+  const group = styleGroups.get(name) ?? { name, category: categoryOf(recipe.id), count: 0, srms: [] };
+  const srm = recipeStats(recipe.data).srm;
+  group.count += 1;
+  if (srm != null) group.srms.push(srm);
+  styleGroups.set(name, group);
+}
+const averageSrm = (srms: number[]) => (srms.length > 0 ? srms.reduce((sum, srm) => sum + srm, 0) / srms.length : Infinity);
+const styles = [...styleGroups.values()]
+  .sort((a, b) =>
+    categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category)
+    || averageSrm(a.srms) - averageSrm(b.srms)
+    || a.name.localeCompare(b.name))
+  .map((style, index) => ({ name: style.name, category: style.category, count: style.count, color: palette[index % palette.length] }));
+const categories = categoryOrder
+  .map((category) => ({ label: categoryLabels[category], styles: styles.filter((style) => style.category === category) }))
+  .filter((category) => category.styles.length > 0);
+
+const nodes = await Promise.all(recipes.map(async (recipe) => {
+  const d = recipe.data;
+  const stats = recipeStats(d);
+  const photo = d.photos[0] ? await loadPhoto(d.photos[0]) : undefined;
+  const ingredientNames = [...d.ingredients.malts, ...d.ingredients.hops, d.ingredients.yeast]
+    .flatMap((ingredient) => [ingredient.name, canonicalIngredient(ingredient.name)]);
+  return {
+    id: recipe.id,
+    name: d.name,
+    style: d.style.trim(),
+    status: d.status,
+    date: d.brew_date,
+    liters: d.batch_size_liters,
+    og: d.og,
+    abv: stats.abv,
+    ibu: stats.ibu,
+    srm: stats.srm,
+    srmColor: stats.srm != null ? srmToColor(stats.srm) : null,
+    url: `${base}${recipe.id}/`,
+    thumb: photo ? (await getImage({ src: photo, width: 112, height: 112, fit: 'cover', format: 'webp' })).src : null,
+    photo: photo ? (await getImage({ src: photo, width: Math.min(photo.width, 560), format: 'webp' })).src : null,
+    search: [d.name, d.style, categoryOf(recipe.id), d.brew_date, d.status, ...ingredientNames].join(' ').toLowerCase(),
+  };
+}));
+
+const mapData = JSON.stringify({ nodes, similarity, styles, statusColors }).replace(/</g, '\\u003c');
+const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
+---
+
+<Base title="Brew Map">
+  <h1>Brew Map</h1>
+  <p class="map-intro">
+    Every batch is a circle sized by its volume. In the similarity layout, batches that share malts, hops, yeast,
+    numbers and style sit close together.
+  </p>
+
+  <div class="brew-map" data-brew-map>
+    <div class="map-main">
+      <div class="map-toolbar">
+        <label class="map-search">
+          <span class="visually-hidden">Search batches</span>
+          <input id="map-search" type="search" placeholder="Search name, style, hop, malt, yeast (/)" autocomplete="off" />
+        </label>
+        <span class="map-match-count" aria-live="polite"></span>
+        <fieldset class="map-segment">
+          <legend class="visually-hidden">Layout</legend>
+          <label><input type="radio" name="map-layout" value="similarity" checked /><span>Similarity</span></label>
+          <label><input type="radio" name="map-layout" value="style" /><span>Style</span></label>
+        </fieldset>
+        <label class="map-option">
+          Color
+          <select id="map-color">
+            <option value="style">Style</option>
+            <option value="srm">Beer color (SRM)</option>
+            <option value="status">Status</option>
+          </select>
+        </label>
+        <label class="map-option"><input id="map-links" type="checkbox" checked /> Similarity links</label>
+      </div>
+
+      <div class="map-stage" tabindex="0" role="region" aria-label="Map of all batches. Plus and minus zoom, arrow keys pan, 0 fits everything.">
+        <svg class="map-svg">
+          <defs>
+            <pattern id="map-dots" width="40" height="40" patternUnits="userSpaceOnUse">
+              <circle cx="20" cy="20" r="1.3" />
+            </pattern>
+          </defs>
+          <g class="map-camera">
+            <rect class="map-grid" x="-8000" y="-8000" width="16000" height="16000" />
+            <g class="map-clusters"></g>
+            <g class="map-links"></g>
+            <g class="map-nodes"></g>
+          </g>
+        </svg>
+        <div class="map-tooltip" hidden></div>
+        <div class="map-zoom">
+          <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+          <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+          <button type="button" data-zoom="fit">Fit</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="map-side">
+      <section class="map-detail" aria-live="polite">
+        <h2>Explore</h2>
+        <ul class="map-help">
+          <li>Scroll, pinch or double-click to zoom</li>
+          <li>Drag the background to pan, drag a batch to move it</li>
+          <li>Click a batch for details, double-click to open it</li>
+          <li>Keys: + − zoom, arrows pan, 0 fit, / search</li>
+        </ul>
+      </section>
+
+      <section class="map-legend" data-legend="srm" hidden>
+        <h2>Beer color</h2>
+        <div class="srm-bar" style={`background: linear-gradient(to right, ${srmGradient})`}></div>
+        <p class="srm-scale"><span>Pale</span><span>Dark</span></p>
+        <p><span class="map-swatch no-data"></span>No SRM recorded</p>
+      </section>
+      <section class="map-legend" data-legend="status" hidden>
+        <h2>Status</h2>
+        <ul>
+          {Object.entries(statusColors).map(([status, color]) => (
+            <li><span class="map-swatch" style={`background:${color}`}></span>{status}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="map-filters">
+        <div class="map-filters-head">
+          <h2>Styles</h2>
+          <button type="button" data-filter="all">All</button>
+          <button type="button" data-filter="none">None</button>
+        </div>
+        {categories.map((category) => (
+          <>
+            <h3>{category.label}</h3>
+            <ul>
+              {category.styles.map((style) => (
+                <li>
+                  <label>
+                    <input type="checkbox" data-style={style.name} checked />
+                    <span class="map-swatch" style={`background:${style.color}`}></span>
+                    <span class="style-name">{style.name}</span>
+                    <span class="style-count">{style.count}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>
+        ))}
+      </section>
+    </aside>
+
+    <script type="application/json" id="brew-map-data" set:html={mapData}></script>
+  </div>
+</Base>
+
+<script>
+  import { startBrewMap } from '../scripts/brew-map';
+
+  const root = document.querySelector<HTMLElement>('[data-brew-map]');
+  if (root) startBrewMap(root);
+</script>
+
+<style is:global>
+  .map-intro { color: #444; max-width: 46rem; margin: 0.25rem 0 1rem; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .brew-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    gap: 1rem;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .brew-map { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .map-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.6rem;
+    font-size: 0.9rem;
+  }
+  .map-search { flex: 1 1 16rem; }
+  .map-search input {
+    width: 100%;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid #cdbfae;
+    border-radius: 6px;
+    background: #fff;
+    font: inherit;
+    color: #1a1a1a;
+  }
+  .map-match-count { color: #444; min-width: 5rem; }
+  .map-segment {
+    display: inline-flex;
+    border: 1px solid #cdbfae;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .map-segment label { cursor: pointer; }
+  .map-segment input { position: absolute; opacity: 0; pointer-events: none; }
+  .map-segment span { display: block; padding: 0.35rem 0.75rem; color: #5a3a1e; }
+  .map-segment input:checked + span { background: #8b4513; color: #fff; }
+  .map-segment input:focus-visible + span { outline: 2px solid #1f6feb; outline-offset: -2px; }
+  .map-option { display: inline-flex; align-items: center; gap: 0.35rem; color: #333; }
+  .map-option select { font: inherit; padding: 0.25rem; border: 1px solid #cdbfae; border-radius: 4px; background: #fff; }
+
+  .map-stage {
+    position: relative;
+    height: min(72vh, 760px);
+    min-height: 420px;
+    border: 1px solid #e0d5c7;
+    border-radius: 8px;
+    background: #fffdf8;
+    overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+  }
+  .map-stage:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .map-stage.is-panning, .map-stage.is-dragging { cursor: grabbing; }
+  .map-svg { display: block; width: 100%; height: 100%; user-select: none; }
+  .map-svg pattern circle { fill: #e3d8c8; }
+  .map-grid { fill: url(#map-dots); }
+
+  .map-node { cursor: pointer; outline: none; transition: opacity 0.35s; }
+  .map-node.is-hidden { opacity: 0; pointer-events: none; }
+  .map-node.is-dim { opacity: 0.18; }
+  .node-fill { fill-opacity: 0.85; transition: fill 0.3s; }
+  .node-ring { fill: none; stroke-width: 3.5; transition: stroke 0.3s; }
+  .node-halo { fill: none; stroke: #8b4513; stroke-width: 2.5; opacity: 0; transition: opacity 0.2s; }
+  .map-node:hover .node-halo,
+  .map-node:focus-visible .node-halo,
+  .map-node.is-neighbor .node-halo { opacity: 0.45; }
+  .map-node.is-selected .node-halo { opacity: 1; stroke-width: 3.5; }
+  .node-label {
+    font-size: 12px;
+    font-weight: 600;
+    fill: #1f1a15;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: #fffdf8;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  .node-sublabel { font-weight: 400; fill: #3d342b; }
+  .map-svg.is-zoomed-out .node-label { display: none; }
+  .map-svg.is-zoomed-out .map-node:hover .node-label,
+  .map-svg.is-zoomed-out .map-node.is-selected .node-label { display: inline; }
+
+  .map-link { stroke: #8b4513; stroke-width: 1.5; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  .map-link.is-base { opacity: calc(var(--strength) * 0.55); }
+  .map-link.is-active { opacity: 0.9; stroke-width: 2.5; }
+  .map-link.is-hidden { opacity: 0; }
+
+  .map-cluster {
+    font-size: 14px;
+    font-weight: 700;
+    fill: #5a3a1e;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: #fffdf8;
+    stroke-width: 5px;
+    pointer-events: none;
+  }
+
+  .map-tooltip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: 16rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    background: #2b2118;
+    color: #fff;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    pointer-events: none;
+  }
+  .map-tooltip strong, .map-tooltip span { display: block; }
+  .map-tooltip span { color: #f1e6d8; }
+
+  .map-zoom {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .map-zoom button {
+    min-width: 2.4rem;
+    height: 2.2rem;
+    border: 1px solid #cdbfae;
+    border-radius: 6px;
+    background: #fff;
+    color: #5a3a1e;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .map-zoom button:hover { background: #fff3dc; }
+
+  .map-side { display: flex; flex-direction: column; gap: 1rem; font-size: 0.9rem; }
+  .map-side h2 { font-size: 1rem; color: #8b4513; margin-bottom: 0.4rem; }
+  .map-side ul { list-style: none; }
+  .map-help li { color: #333; margin-bottom: 0.25rem; }
+  .map-swatch {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 50%;
+    margin-right: 0.45rem;
+    vertical-align: -0.05rem;
+  }
+  .map-swatch.no-data { background: #b5aca0; }
+  .srm-bar { height: 0.7rem; border-radius: 4px; }
+  .srm-scale { display: flex; justify-content: space-between; color: #444; font-size: 0.8rem; margin-bottom: 0.3rem; }
+  .map-legend li { margin-bottom: 0.2rem; }
+
+  .detail-photo { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 0.5rem; }
+  .detail-style { color: #333; }
+  .map-detail h2 a { text-decoration: none; }
+  .detail-meta { color: #444; margin-bottom: 0.5rem; }
+  .detail-stats { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .detail-stats dt { font-size: 0.75rem; color: #555; }
+  .detail-stats dd { font-weight: 600; }
+  .map-detail h3 { font-size: 0.85rem; color: #5a3a1e; margin: 0.5rem 0 0.3rem; }
+  .detail-similar { list-style: none; margin-bottom: 0.75rem; }
+  .detail-similar button {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.3rem 0.4rem;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: #1a1a1a;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .detail-similar button:hover, .detail-similar button:focus-visible { background: #fff3dc; }
+  .similar-score { color: #8b4513; font-weight: 600; }
+  .detail-open { font-weight: 600; }
+
+  .map-filters-head { display: flex; align-items: center; gap: 0.4rem; }
+  .map-filters-head h2 { margin: 0 auto 0 0; }
+  .map-filters-head button {
+    padding: 0.15rem 0.5rem;
+    border: 1px solid #cdbfae;
+    border-radius: 4px;
+    background: #fff;
+    color: #5a3a1e;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+  .map-filters h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: #5a3a1e; margin: 0.75rem 0 0.25rem; }
+  .map-filters label { display: flex; align-items: center; padding: 0.15rem 0; cursor: pointer; }
+  .map-filters input { margin-right: 0.45rem; accent-color: #8b4513; }
+  .style-name { flex: 1; color: #1a1a1a; }
+  .style-count { color: #555; font-size: 0.8rem; }
+</style>

@@ -3,6 +3,14 @@ import { calcABV, calcIBU, calcSRM } from './calc';
 
 type Recipe = CollectionEntry<'recipes'>;
 
+export const statusColors: Record<string, string> = {
+  planned: '#6c757d',
+  fermenting: '#e67e22',
+  conditioning: '#f39c12',
+  ready: '#27ae60',
+  archived: '#95a5a6',
+};
+
 // Planned batches first, then the newest brew date first; an empty date sorts last.
 export function compareRecipes(a: Recipe, b: Recipe): number {
   const aPlanned = a.data.status === 'planned';
