@@ -1,0 +1,125 @@
+---
+import type { BjcpStyle, StatKey } from '../data/bjcp-styles';
+
+interface Props {
+  bjcp: BjcpStyle;
+  values: Record<StatKey, number | null>;
+}
+
+const { bjcp, values } = Astro.props;
+
+// Gravities keep three decimals; other values drop trailing zeros.
+const stats: { key: StatKey; label: string; digits: number; unit: string }[] = [
+  { key: 'og', label: 'OG', digits: 3, unit: '' },
+  { key: 'fg', label: 'FG', digits: 3, unit: '' },
+  { key: 'abv', label: 'ABV', digits: 1, unit: '%' },
+  { key: 'ibu', label: 'IBU', digits: 0, unit: '' },
+  { key: 'srm', label: 'SRM', digits: 1, unit: '' },
+];
+
+function format(value: number, digits: number): string {
+  return digits === 3 ? value.toFixed(3) : String(Number(value.toFixed(digits)));
+}
+
+// A value the recipe did not record keeps its range bar, without a dot.
+const rows = stats.map((stat) => {
+  const value = values[stat.key];
+  const [low, high] = bjcp.ranges[stat.key];
+  // The style range fills the middle half of the bar, which widens further when the recipe falls outside it.
+  const margin = (high - low) / 2;
+  const min = Math.min(low - margin, value ?? low);
+  const max = Math.max(high + margin, value ?? high);
+  const percent = (point: number) => ((point - min) / (max - min)) * 100;
+  let position = 'in';
+  if (value == null) position = 'none';
+  else if (value < low) position = 'low';
+  else if (value > high) position = 'high';
+  return {
+    ...stat,
+    value: value == null ? null : format(value, stat.digits) + stat.unit,
+    range: format(low, stat.digits) + '–' + format(high, stat.digits) + stat.unit,
+    position,
+    rangeLeft: percent(low).toFixed(1),
+    rangeWidth: (percent(high) - percent(low)).toFixed(1),
+    dot: value == null ? null : percent(value).toFixed(1),
+  };
+});
+const outside: Record<string, string> = { low: 'below style', high: 'above style' };
+---
+
+<div class="bjcp">
+  <p class="bjcp-title">
+    Style range · <a href={bjcp.url} target="_blank" rel="noopener">BJCP 2021 {bjcp.code} {bjcp.name}</a>
+  </p>
+  <ul class="bjcp-rows">
+    {rows.map((row) => (
+      <li class:list={['bjcp-row', 'is-' + row.position]}>
+        <span class="bjcp-label">{row.label}</span>
+        <span class="bjcp-track" role="img" aria-label={row.label + ' ' + (row.value ?? 'not recorded') + ', style range ' + row.range + (outside[row.position] ? ', ' + outside[row.position] : '')}>
+          <span class="bjcp-band" style={'left:' + row.rangeLeft + '%;width:' + row.rangeWidth + '%'}></span>
+          {row.dot && <span class="bjcp-dot" style={'left:' + row.dot + '%'}></span>}
+        </span>
+        <span class="bjcp-value">
+          {row.value ?? 'not recorded'}
+          {outside[row.position] && <em>{outside[row.position]}</em>}
+        </span>
+        <span class="bjcp-range">{row.range}</span>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<style>
+  .bjcp { margin: 0.25rem 0 1rem; max-width: 40rem; }
+  .bjcp-title { font-size: 0.85rem; color: #555; margin-bottom: 0.4rem; }
+  .bjcp-title a { color: #8b4513; font-weight: 600; }
+  .bjcp-rows { list-style: none; padding: 0; margin: 0; }
+  .bjcp-row {
+    display: grid;
+    grid-template-columns: 2.6rem minmax(6rem, 1fr) 7.5rem 6.5rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.3rem 0;
+    font-size: 0.9rem;
+  }
+  .bjcp-label { font-weight: 600; color: #555; font-size: 0.8rem; }
+  .bjcp-track {
+    position: relative;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: #eee5d8;
+  }
+  .bjcp-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 999px;
+    background: #d4a574;
+  }
+  .bjcp-dot {
+    position: absolute;
+    top: 50%;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    background: #5a3a1e;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #5a3a1e;
+    transform: translate(-50%, -50%);
+  }
+  .bjcp-value { font-weight: 600; color: #1a1a1a; white-space: nowrap; }
+  .bjcp-row.is-none .bjcp-value { font-weight: 400; color: #666; font-size: 0.8rem; }
+  .bjcp-value em {
+    display: block;
+    font-style: normal;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .bjcp-range { color: #555; font-size: 0.8rem; white-space: nowrap; }
+  .bjcp-row.is-low .bjcp-dot, .bjcp-row.is-high .bjcp-dot { background: #c0392b; box-shadow: 0 0 0 1px #c0392b; }
+  .bjcp-row.is-low .bjcp-value, .bjcp-row.is-high .bjcp-value { color: #a93226; }
+  @media (max-width: 520px) {
+    .bjcp-row { grid-template-columns: 2.4rem minmax(5rem, 1fr) auto; row-gap: 0.1rem; }
+    .bjcp-range { grid-column: 2; font-size: 0.75rem; }
+  }
+</style>
