@@ -90,10 +90,10 @@ gravity_readings:
     sg: 1.009
   - day: 7
     date: 04-05
-    sg: 1.005
+    sg: 1.015
   - day: 14
     date: 04-12
-    sg: 1
+    sg: 1.010
     note: 병입일
 tasting_notes: ""
 brew_notes: ""
