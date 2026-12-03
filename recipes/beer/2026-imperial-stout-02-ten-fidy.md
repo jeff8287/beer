@@ -50,9 +50,11 @@ brew_day:
   no_sparge:
     water_liters: 29
     strike_temp_celsius: 71
-    calcium_chloride_dihydrate_g: 3.7
+    calcium_chloride_dihydrate_g: 0
     gypsum_g: 0
-    source_water: { calcium_ppm: 21.8, chloride_ppm: 17.8, sulfate_ppm: 12 }
+    baking_soda_g: 2
+    kettle_calcium_chloride_dihydrate_g: 3.7
+    source_water: { calcium_ppm: 21.8, chloride_ppm: 17.8, sulfate_ppm: 12, sodium_ppm: 8.83 }
     low_ph_baking_soda_step_g: 0.5
   fermentation_temp_range: [24, 26]
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/278032/ten-fidy-clone
@@ -76,7 +78,7 @@ tags: [beer, imperial-stout, kveik]
 
 - 발효조 17 L와 곡물 7.95 kg 기준. 양조장 효율 65%, 시간당 증발 3 L, 케틀에서 발효조로 옮길 때 손실 1 L를 가정했다. 표시한 맥즙 부피는 냉각 기준이다.
 - 노스파지 · **29.0 L / 71°C**(곡물 20°C) → **65–66°C / 75분**(60분 전분 전환 확인) → **76°C / 5분 매시아웃** → 라우터링.
-- 노스파지 용수 29.0 L · CaCl₂·2H₂O **3.7 g** → **Ca 56.6 / Cl 79.3 / SO₄ 12.0 ppm**. 조엽수림과 동일한 원수 가정. 매싱 pH **5.4–5.6**, 목표 **5.5**(10–15분, 실온 시료). pH 5.4 미만이면 식용 베이킹소다(NaHCO₃) **0.5 g씩** 섞고 재측정.
+- 노스파지 용수 29.0 L · 식용 베이킹소다(NaHCO₃) **2 g**을 매시에 넣고, CaCl₂·2H₂O **3.7 g**은 보일 시작 때 케틀에 넣는다 → **Ca 56.6 / Cl 79.3 / SO₄ 12.0 / Na 27.7 ppm**(용수 29.0 L 기준). 조엽수림과 동일한 원수 가정. 염화칼슘은 매시 pH를 낮추므로 보일로 옮겼다. 매싱 pH **5.4–5.6**, 목표 **5.5**(10–15분, 실온 시료). pH 5.4 미만이면 베이킹소다를 **0.5 g씩** 더 섞고 재측정.
 - 보일 전 **21 L / SG 1.075** → 60분 보일 → 냉각 케틀 **18 L / OG 1.088**.
 - 보일 종료 60분·25분·10분 전에 콜롬버스 **21.7 g·20.5 g·20.5 g**을 넣는다. 총 **62.7 g**, 펠릿 AA 15% 기준이다. AA 13%라면 **25.0 g·23.7 g·23.7 g**으로 환산한다.
 - Eitrheim을 **24–26°C**에서 발효한다. 제조사 고비중 권장량은 0.6 g/L이고, 17 L에는 **10.2 g**이므로 7g 포장 두 팩을 사용한다. 예상 FG는 **1.023–1.027**, 예상 도수는 **약 8.0–8.5%**다. SG가 안정된 뒤 병 또는 케그에서 컨디셔닝한다.
@@ -94,3 +96,4 @@ Brewer’s Friend 레시피 계산기에 배합을 직접 입력한 뒤 결과 �
 - 계산기 카탈로그에서 Briess Brewers Malt 2-Row **1.8°L**, Bonlander Munich **10L**, Brewers Oat Flakes, Caramel **60L**, Chocolate **350L**, Roasted Barley **300L**를 골랐다. 각 곡물 중량은 배합과 같다.
 - Eitrheim 2팩, 25°C. FG와 ABV는 계산기의 기본 감쇠 모델 추정치다.
 - 콜롬버스는 펠릿 AA 15%로 입력했다. 계산기에서 보일 **60분 38.03 IBU**, **25분 24.98 IBU**, **10분 13.03 IBU**로 나왔다.
+- Brewer’s Friend 용수 계산기(Mash Chemistry)에 베이킹소다 2 g만 매시에 넣으면 예측 매시 pH는 원수 중탄산염 0 mg/L일 때 **5.45**, 이온 균형 추정치 66 mg/L일 때 **5.54**였다. Na는 **27.7 ppm**이다.

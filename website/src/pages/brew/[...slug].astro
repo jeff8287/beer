@@ -32,11 +32,15 @@ const gravity = (sg: number | null) => sg == null ? '—' : sg.toFixed(3);
 const brix = (sg: number | null) => sg == null ? '—' : sgToPlato(sg).toFixed(1);
 const abv = (value: number | null) => value == null ? '—' : `${value}%`;
 const hopIbu = (ibu: number | null) => ibu == null ? '— IBU' : `${ibu.toFixed(2)} IBU`;
-// Ion mass (mg) per gram of the dihydrate salt.
+const kettleCalciumChloride = noSparge?.kettle_calcium_chloride_dihydrate_g ?? 0;
+const bakingSoda = noSparge?.baking_soda_g ?? 0;
+const sourceSodium = noSparge?.source_water.sodium_ppm;
+// Ion mass (mg) per gram of salt. Calcium chloride and gypsum are dihydrates.
 const waterIons = noSparge ? [
-  { label: 'Cl', base: noSparge.source_water.chloride_ppm, additions: [[noSparge.calcium_chloride_dihydrate_g, 482.3]] },
+  { label: 'Cl', base: noSparge.source_water.chloride_ppm, additions: [[noSparge.calcium_chloride_dihydrate_g, 482.3], [kettleCalciumChloride, 482.3]] },
   { label: 'SO₄', base: noSparge.source_water.sulfate_ppm, additions: [[noSparge.gypsum_g, 557.9]] },
-  { label: 'Ca', base: noSparge.source_water.calcium_ppm, additions: [[noSparge.calcium_chloride_dihydrate_g, 272.6], [noSparge.gypsum_g, 232.8]] },
+  { label: 'Ca', base: noSparge.source_water.calcium_ppm, additions: [[noSparge.calcium_chloride_dihydrate_g, 272.6], [kettleCalciumChloride, 272.6], [noSparge.gypsum_g, 232.8]] },
+  ...(sourceSodium == null ? [] : [{ label: 'Na', base: sourceSodium, additions: [[bakingSoda, 273.7]] }]),
 ].map(({ label, base, additions }) => {
   const terms = additions.filter(([grams]) => grams > 0).map(([grams, mgPerGram]) => ({ grams, ppmPerGram: mgPerGram / noSparge.water_liters }));
   const expression = terms.map(({ grams, ppmPerGram }) => ` + (${grams} × ${ppmPerGram.toFixed(2)})`).join('');
@@ -131,8 +135,9 @@ const stats = [
               <div class="stage-subsection water-treatment">
                 <h3>Water treatment</h3>
                 <dl class="work-list">
-                  <div><dt>Calcium chloride dihydrate</dt><dd>{noSparge.calcium_chloride_dihydrate_g} g</dd></div>
-                  <div><dt>Gypsum <small>Calcium sulfate dihydrate</small></dt><dd>{noSparge.gypsum_g} g</dd></div>
+                  {noSparge.calcium_chloride_dihydrate_g > 0 && <div><dt>Calcium chloride dihydrate</dt><dd>{noSparge.calcium_chloride_dihydrate_g} g</dd></div>}
+                  {noSparge.gypsum_g > 0 && <div><dt>Gypsum <small>Calcium sulfate dihydrate</small></dt><dd>{noSparge.gypsum_g} g</dd></div>}
+                  {bakingSoda > 0 && <div><dt>Baking soda <small>Sodium bicarbonate</small></dt><dd>{bakingSoda} g</dd></div>}
                 </dl>
                 <details class="water-math">
                   <summary>Water calculations</summary>
@@ -153,7 +158,7 @@ const stats = [
             ]} />
             {(noSparge?.low_ph_baking_soda_step_g || mashOut || (!noSparge && process.sparge_water_liters)) && (
               <dl class="work-list">
-                {noSparge?.low_ph_baking_soda_step_g && <div class="water-treatment"><dt>pH &lt; {day.mash_ph_range[0]} · Baking soda <small>Sodium bicarbonate</small></dt><dd>{noSparge.low_ph_baking_soda_step_g} g at a time · recheck</dd></div>}
+                {noSparge?.low_ph_baking_soda_step_g && <div class="water-treatment"><dt>pH &lt; {day.mash_ph_range[0]} · Extra baking soda <small>Sodium bicarbonate</small></dt><dd>{noSparge.low_ph_baking_soda_step_g} g at a time · recheck</dd></div>}
                 {mashOut && <div><dt>Mash-out</dt><dd>{mashOut.temp_celsius}°C · {mashOut.duration_min} min</dd></div>}
                 {!noSparge && process.sparge_water_liters && <div><dt>Sparge water</dt><dd>≈{process.sparge_water_liters} L · {process.sparge_water_temp_celsius}°C</dd></div>}
               </dl>
@@ -169,6 +174,11 @@ const stats = [
               { key: 'preboil-sg', label: 'SG', target: gravity(day.preboil_gravity) },
               { key: 'preboil-brix', label: '°Bx equiv.', target: brix(day.preboil_gravity) },
             ]} />
+            {kettleCalciumChloride > 0 && (
+              <dl class="work-list">
+                <div class="water-treatment"><dt>Calcium chloride dihydrate <small>Start of boil</small></dt><dd>{kettleCalciumChloride} g</dd></div>
+              </dl>
+            )}
             <p class="boil-timing-label">Time before end of boil{sharedBoilHop && ` · ${sharedBoilHop.name}${sharedBoilHop.alpha_acid_pct == null ? '' : ` · AA ${sharedBoilHop.alpha_acid_pct}%`}`}</p>
             <ul class:list={['boil-list', { 'shared-hop': sharedBoilHop }]} aria-label="Hop additions by time remaining">
               {boilHops.map((hop, index) => (

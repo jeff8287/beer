@@ -48,8 +48,8 @@ brew_day:
     water_liters: 30.4
     strike_temp_celsius: 69
     calcium_chloride_dihydrate_g: 2.4
-    gypsum_g: 6.4
-    source_water: { calcium_ppm: 21.8, chloride_ppm: 17.8, sulfate_ppm: 12 }
+    gypsum_g: 0
+    source_water: { calcium_ppm: 21.8, chloride_ppm: 17.8, sulfate_ppm: 12, sodium_ppm: 8.83 }
   fermentation_temp_range: [26, 28]
   whirlpool_temp_range: [79, 80]
   dry_hop_days: 5
@@ -74,7 +74,7 @@ tags: [beer, american-ipa, sabro, kveik]
 
 - 발효조 20 L 기준. 양조장 효율 65%, 시간당 증발 3 L, 케틀에서 발효조로 옮길 때 손실 1 L를 가정했다. 표시한 맥즙 부피는 냉각 기준이다.
 - 노스파지 · **30.4 L / 69°C**(곡물 20°C) → **65°C / 60분** → **76°C / 5분 매시아웃** → 라우터링. 매싱 pH **5.2–5.4**(10–15분, 실온 시료).
-- 노스파지 용수 30.4 L · CaCl₂·2H₂O **2.4 g**, 석고 **6.4 g** → **Ca 92.3 / Cl 55.9 / SO₄ 129.5 ppm**. 조엽수림과 동일한 원수 가정.
+- 노스파지 용수 30.4 L · CaCl₂·2H₂O **2.4 g**을 매시에 넣는다 → **Ca 43.3 / Cl 55.9 / SO₄ 12.0 / Na 8.8 ppm**. 조엽수림과 동일한 원수 가정. 석고는 황산염이 사브로의 코코넛 향과 부딪힐 수 있어 뺐다.
 - 보일 전 **24 L / SG 1.055** → 60분 보일 → 냉각 케틀 **21 L / OG 1.063**.
 - 보일 종료 60분·15분·5분 전에 사브로 **21.2g·7.5g·7.5g**을 넣는다. 79–80°C로 내린 뒤 **15g**을 넣고 15분 월풀한다. 주발효가 끝나면 **30g**으로 5일 드라이홉한다. 사브로 총량은 **81.2g**이다.
 - 표시 IBU는 사브로 펠릿 AA 14%, 월풀 이용률 5%를 입력한 Brewer’s Friend 추정치다. 봉지의 AA가 다르면 모든 사브로 투입에 실제 AA를 넣고, 월풀 포함 50 IBU에 맞도록 60분 투입량을 다시 조정한다.
@@ -93,4 +93,4 @@ Brewer’s Friend 레시피 계산기에 배합을 직접 입력한 뒤 결과 �
 - 계산기 카탈로그에서 Briess Brewers Malt 2-Row **1.8°L**, Weyermann CaraRed **19.3°L**, Simpsons Aromatic Malt **23.04°L**를 선택했다. 각 곡물 중량은 배합과 같다.
 - Kveik Yeastery Voss Kveik 1팩, 27°C. FG와 ABV는 계산기의 기본 감쇠 모델 추정치다.
 - 사브로는 펠릿 AA 14%로 입력했다. 계산기에서 보일 **60분 35.88 IBU**, **15분 6.30 IBU**, **5분 2.53 IBU**, **월풀 5.25 IBU**로 나왔다. 월풀은 **80°C·15분·이용률 5%**, 드라이홉은 **5일**이다.
-- 별도 용수 계산기의 황산염 표시는 **129.4 ppm**이었다. 작업표의 염 화학량 계산값은 **129.5 ppm**이다.
+- Brewer’s Friend 용수 계산기(Mash Chemistry)에 CaCl₂·2H₂O 2.4 g만 매시에 넣으면 **Ca 43.3 / Cl 55.9 / SO₄ 12.0 ppm**으로 작업표 계산과 같았다. 원수 중탄산염을 이온 균형 추정치 66 mg/L로 넣었을 때 예측 매시 pH는 **5.71**이었다.

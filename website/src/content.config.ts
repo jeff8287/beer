@@ -69,10 +69,13 @@ const recipes = defineCollection({
         strike_temp_celsius: z.number(),
         calcium_chloride_dihydrate_g: z.number().nonnegative(),
         gypsum_g: z.number().nonnegative(),
+        baking_soda_g: z.number().nonnegative().optional(),
+        kettle_calcium_chloride_dihydrate_g: z.number().nonnegative().optional(),
         source_water: z.object({
           calcium_ppm: z.number().nonnegative(),
           chloride_ppm: z.number().nonnegative(),
           sulfate_ppm: z.number().nonnegative(),
+          sodium_ppm: z.number().nonnegative().optional(),
         }),
         low_ph_baking_soda_step_g: z.number().positive().optional(),
       }).optional(),
