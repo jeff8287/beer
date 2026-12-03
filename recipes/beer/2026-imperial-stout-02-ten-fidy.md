@@ -10,7 +10,7 @@ abv: 8.3
 ibu: 76.03
 srm: 57.8
 fermentation:
-  temp_celsius: 25
+  temp_celsius: 15
   duration_days: null
 ingredients:
   malts:
@@ -57,6 +57,7 @@ brew_day:
     source_water: { calcium_ppm: 21.8, chloride_ppm: 17.8, sulfate_ppm: 12, sodium_ppm: 8.83 }
     low_ph_baking_soda_step_g: 0.5
   fermentation_temp_range: [24, 26]
+  fermentation_start_temp_celsius: 15
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/278032/ten-fidy-clone
 source_label: Brewer’s Friend Ten FIDY Clone by frankzeye
 show_body: true
@@ -81,7 +82,7 @@ tags: [beer, imperial-stout, kveik]
 - 노스파지 용수 29.0 L · 식용 베이킹소다(NaHCO₃) **2 g**을 매시에 넣고, CaCl₂·2H₂O **3.7 g**은 보일 시작 때 케틀에 넣는다 → **Ca 56.6 / Cl 79.3 / SO₄ 12.0 / Na 27.7 ppm**(용수 29.0 L 기준). 조엽수림과 동일한 원수 가정. 염화칼슘은 매시 pH를 낮추므로 보일로 옮겼다. 매싱 pH **5.4–5.6**, 목표 **5.5**(10–15분, 실온 시료). pH 5.4 미만이면 베이킹소다를 **0.5 g씩** 더 섞고 재측정.
 - 보일 전 **21 L / SG 1.075** → 60분 보일 → 냉각 케틀 **18 L / OG 1.088**.
 - 보일 종료 60분·25분·10분 전에 콜롬버스 **21.7 g·20.5 g·20.5 g**을 넣는다. 총 **62.7 g**, 펠릿 AA 15% 기준이다. AA 13%라면 **25.0 g·23.7 g·23.7 g**으로 환산한다.
-- Eitrheim을 **24–26°C**에서 발효한다. 제조사 고비중 권장량은 0.6 g/L이고, 17 L에는 **10.2 g**이므로 7g 포장 두 팩을 사용한다. 예상 FG는 **1.023–1.027**, 예상 도수는 **약 8.0–8.5%**다. SG가 안정된 뒤 병 또는 케그에서 컨디셔닝한다.
+- Eitrheim 7 g 두 팩(**14 g**, 0.82 g/L)을 **15°C 내외**에서 접종하고 발효를 시작한다. 활동이 잦아들면 **24–26°C**로 올려 마무리한다. 제조사는 고비중이거나 18°C 미만에서 발효할 때 60 g/hL을 권장하고, 17 L에는 **10.2 g**이다. 효모 영양제는 넣지 않는다. 예상 FG는 **1.023–1.027**, 예상 도수는 **약 8.0–8.5%**다. SG가 안정된 뒤 병 또는 케그에서 컨디셔닝한다.
 - 기준 배합의 크리스털 50L는 서울홈브루에서 소분으로 주문할 수 있는 Briess Caramel 60L로 바꿨다. 초콜릿 몰트 350L와 로스티드 발리 300L는 기준 배합대로 적용했다.
 
 ## Brewer’s Friend 계산 기록

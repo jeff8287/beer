@@ -80,6 +80,7 @@ const recipes = defineCollection({
         low_ph_baking_soda_step_g: z.number().positive().optional(),
       }).optional(),
       fermentation_temp_range: z.tuple([z.number(), z.number()]),
+      fermentation_start_temp_celsius: z.number().optional(),
       whirlpool_temp_range: z.tuple([z.number(), z.number()]).optional(),
       dry_hop_days: z.number().int().positive().optional(),
     }).optional(),

@@ -35,6 +35,12 @@ const hopIbu = (ibu: number | null) => ibu == null ? '— IBU' : `${ibu.toFixed(
 const kettleCalciumChloride = noSparge?.kettle_calcium_chloride_dihydrate_g ?? 0;
 const bakingSoda = noSparge?.baking_soda_g ?? 0;
 const sourceSodium = noSparge?.source_water.sodium_ppm;
+const mashSalts = noSparge ? [
+  { name: 'Calcium chloride dihydrate', note: null, grams: noSparge.calcium_chloride_dihydrate_g },
+  { name: 'Gypsum', note: 'Calcium sulfate dihydrate', grams: noSparge.gypsum_g },
+  { name: 'Baking soda', note: 'Sodium bicarbonate', grams: bakingSoda },
+].filter(({ grams }) => grams > 0) : [];
+const startTemp = day.fermentation_start_temp_celsius;
 // Ion mass (mg) per gram of salt. Calcium chloride and gypsum are dihydrates.
 const waterIons = noSparge ? [
   { label: 'Cl', base: noSparge.source_water.chloride_ppm, additions: [[noSparge.calcium_chloride_dihydrate_g, 482.3], [kettleCalciumChloride, 482.3]] },
@@ -134,11 +140,11 @@ const stats = [
             {noSparge && (
               <div class="stage-subsection water-treatment">
                 <h3>Water treatment</h3>
-                <dl class="work-list">
-                  {noSparge.calcium_chloride_dihydrate_g > 0 && <div><dt>Calcium chloride dihydrate</dt><dd>{noSparge.calcium_chloride_dihydrate_g} g</dd></div>}
-                  {noSparge.gypsum_g > 0 && <div><dt>Gypsum <small>Calcium sulfate dihydrate</small></dt><dd>{noSparge.gypsum_g} g</dd></div>}
-                  {bakingSoda > 0 && <div><dt>Baking soda <small>Sodium bicarbonate</small></dt><dd>{bakingSoda} g</dd></div>}
-                </dl>
+                {mashSalts.length > 0 && (
+                  <dl class="work-list">
+                    {mashSalts.map(({ name, note, grams }) => <div><dt>{name}{note && <small>{note}</small>}</dt><dd>{grams} g</dd></div>)}
+                  </dl>
+                )}
                 <details class="water-math">
                   <summary>Water calculations</summary>
                   <dl class="water-ions">
@@ -217,7 +223,8 @@ const stats = [
             <dl class="work-list">
               <div><dt>{yeast.name}</dt><dd>{yeast.amount.replace(/(\d+)\s*팩/g, (_, count) => `${count} ${count === "1" ? "pack" : "packs"}`)}</dd></div>
               {other.map((item) => <div><dt>{item.name}</dt><dd>{item.amount}</dd></div>)}
-              <div class="checkpoint"><dt>Fermentation temp.</dt><dd>{range(day.fermentation_temp_range)}°C</dd></div>
+              {startTemp != null && <div class="checkpoint"><dt>Pitch & start temp.</dt><dd>{startTemp}°C</dd></div>}
+              <div class="checkpoint"><dt>{startTemp == null ? 'Fermentation temp.' : 'Raise as activity slows'}</dt><dd>{range(day.fermentation_temp_range)}°C</dd></div>
             </dl>
             {dryHops.length > 0 && day.dry_hop_days && (
               <div class="stage-subsection">
