@@ -30,7 +30,15 @@ const NO_DATA_COLOR = '#b5aca0';
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
 const FIT_MAX_ZOOM = 1.6;
+const FIT_PADDING = 32;
 const REGION_MAX_ZOOM = 3;
+// Below this zoom batch names are too small to read and are hidden.
+const LABEL_ZOOM = 0.5;
+// On a stage narrower than this (a phone) the style regions are packed no wider than the stage at
+// READABLE_ZOOM and the camera fits their width, so batch names are readable from the start and
+// the user pans down to the rest.
+const NARROW_STAGE = 600;
+const READABLE_ZOOM = 0.65;
 const ALPHA_MIN = 0.004;
 const ALPHA_DECAY = 0.985;
 const NEIGHBORS_SHOWN = 3;
@@ -96,7 +104,8 @@ export function startBrewMap(root: HTMLElement): void {
   const featureById = new Map(data.features.map((feature) => [feature.id, feature]));
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const regions = createRegions(svg.querySelector<SVGGElement>('.map-regions')!);
-  const flavor = createFlavor(svg.querySelector<SVGGElement>('.map-flavor')!, reducedMotion);
+  const flavorLayer = svg.querySelector<SVGGElement>('.map-flavor')!;
+  const flavor = createFlavor(flavorLayer, reducedMotion);
   const timeline = createTimeline(svg.querySelector<SVGGElement>('.map-timeline')!);
 
   let mode: MapView = 'style';
@@ -215,7 +224,7 @@ export function startBrewMap(root: HTMLElement): void {
       const turning = mode === 'flavor' && flavor.turn();
       moving = place(now) || turning;
     }
-    const fit = fitCamera(contentBounds());
+    const fit = fitView();
     fitZoom = fit.k;
     if (autoFit) target = fit;
     if (followSelected && selected) target = centeredOn(selected, target.k);
@@ -288,7 +297,7 @@ export function startBrewMap(root: HTMLElement): void {
 
   function render() {
     cameraLayer.setAttribute('transform', 'translate(' + camera.x + ' ' + camera.y + ') scale(' + camera.k + ')');
-    svg.classList.toggle('is-zoomed-out', camera.k < 0.5);
+    svg.classList.toggle('is-zoomed-out', camera.k < LABEL_ZOOM);
     symbolScale = mode === 'flavor' ? 1 / Math.max(1, camera.k / fitZoom) : 1;
     for (const view of views) {
       view.group.setAttribute('transform', 'translate(' + view.x.toFixed(1) + ' ' + view.y.toFixed(1) + ') scale(' + symbolScale.toFixed(4) + ')');
@@ -337,19 +346,40 @@ export function startBrewMap(root: HTMLElement): void {
     };
   }
 
-  // Flavor values decide where batches sit, so labels can collide. Labels are shown in priority order
-  // and left out where they would cover a label already shown or another batch.
+  // Flavor axis text matching selector, with its bounds in world units.
+  function axisTexts(selector: string): { text: SVGTextElement; bounds: Bounds }[] {
+    const origin = svg.getBoundingClientRect();
+    return [...flavorLayer.querySelectorAll<SVGTextElement>(selector)].map((text) => {
+      const rect = text.getBoundingClientRect();
+      const bounds = {
+        minX: (rect.left - origin.left - camera.x) / camera.k,
+        maxX: (rect.right - origin.left - camera.x) / camera.k,
+        minY: (rect.top - origin.top - camera.y) / camera.k,
+        maxY: (rect.bottom - origin.top - camera.y) / camera.k,
+      };
+      return { text, bounds };
+    });
+  }
+
+  // Flavor values decide where batches sit, so text can collide. Axis titles always show. Batch labels follow
+  // in priority order, left out where they would cover a title, a label already shown or another batch.
+  // Axis ticks come last and give way to all of these and to each other.
   function cullLabels() {
     const searching = search.value.trim() !== '';
     const active = views.filter((view) => view.active);
     const rank = (view: NodeView) => (view === selected ? 4 : 0) + (searching && view.matches ? 2 : 0) + view.scale;
     const discs = active.map((view) => ({ view, bounds: discBounds(view) }));
-    const shown: Bounds[] = [];
+    const shown = axisTexts('.fl-title').map(({ bounds }) => bounds);
     for (const view of [...active].sort((a, b) => rank(b) - rank(a))) {
       const bounds = labelBounds(view);
       const covered = shown.some((other) => overlaps(bounds, other))
         || discs.some((disc) => disc.view !== view && overlaps(bounds, disc.bounds));
       view.label.classList.toggle('is-culled', covered);
+      if (!covered) shown.push(bounds);
+    }
+    for (const { text, bounds } of axisTexts('.fl-tick')) {
+      const covered = shown.some((other) => overlaps(bounds, other)) || discs.some((disc) => overlaps(bounds, disc.bounds));
+      text.classList.toggle('is-culled', covered);
       if (!covered) shown.push(bounds);
     }
   }
@@ -380,13 +410,25 @@ export function startBrewMap(root: HTMLElement): void {
 
   function fitCamera(bounds: Bounds | null, maxZoom = FIT_MAX_ZOOM): Camera {
     if (!bounds || size.width === 0) return target;
-    const padding = 32;
     const k = clamp(
-      Math.min((size.width - padding * 2) / (bounds.maxX - bounds.minX), (size.height - padding * 2) / (bounds.maxY - bounds.minY)),
+      Math.min((size.width - FIT_PADDING * 2) / (bounds.maxX - bounds.minX), (size.height - FIT_PADDING * 2) / (bounds.maxY - bounds.minY)),
       MIN_ZOOM,
       maxZoom,
     );
     return { k, x: size.width / 2 - ((bounds.minX + bounds.maxX) / 2) * k, y: size.height / 2 - ((bounds.minY + bounds.maxY) / 2) * k };
+  }
+
+  function isNarrow(): boolean {
+    return size.width < NARROW_STAGE;
+  }
+
+  // Fits the whole current view. On a narrow stage the style view fits its width instead and starts at the top.
+  function fitView(): Camera {
+    const bounds = contentBounds();
+    if (!bounds || mode !== 'style' || !isNarrow()) return fitCamera(bounds);
+    const k = clamp((size.width - FIT_PADDING * 2) / (bounds.maxX - bounds.minX), MIN_ZOOM, FIT_MAX_ZOOM);
+    if ((bounds.maxY - bounds.minY) * k <= size.height - FIT_PADDING * 2) return fitCamera(bounds);
+    return { k, x: size.width / 2 - ((bounds.minX + bounds.maxX) / 2) * k, y: FIT_PADDING - bounds.minY * k };
   }
 
   function centeredOn(view: NodeView, k: number): Camera {
@@ -505,7 +547,12 @@ export function startBrewMap(root: HTMLElement): void {
     if (selected && !enabled.has(selected.node.style)) select(null);
     svg.dataset.view = mode;
     regions.clear();
-    if (mode === 'style') regions.build(views, styleOrder, size.width / size.height || 1.6);
+    if (mode === 'style') {
+      const frame = isNarrow()
+        ? { maxWidth: (size.width - FIT_PADDING * 2) / READABLE_ZOOM }
+        : { aspect: size.width / size.height || 1.6 };
+      regions.build(views, styleOrder, frame);
+    }
     if (mode === 'flavor') flavor.build(views, chosen);
     if (mode === 'timeline') timeline.build(views, colorOf);
     const missing = chosen.filter((feature) => unplaced.some((view) => view.node.features[feature.id] == null));
@@ -923,7 +970,10 @@ export function startBrewMap(root: HTMLElement): void {
   });
 
   new ResizeObserver(([entry]) => {
+    const wasNarrow = isNarrow();
     size = { width: entry.contentRect.width, height: entry.contentRect.height };
+    // Turning a phone, or resizing the window across the narrow width, repacks the style regions.
+    if (mode === 'style' && isNarrow() !== wasNarrow) applyLayout();
     requestFrame();
   }).observe(stage);
   document.addEventListener('visibilitychange', requestFrame);

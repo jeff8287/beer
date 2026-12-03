@@ -6,7 +6,7 @@ brew_date: 2026-03-29
 bottle_date: 2026-04-12
 status: archived
 og: 1.056
-fg: 1
+fg: 1.010
 abv:
 ibu:
 srm:

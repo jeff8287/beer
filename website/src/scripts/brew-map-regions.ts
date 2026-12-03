@@ -1,5 +1,5 @@
 import { expandRect, rectBounds, rectUnionOutline, roundedLoopsPath, type Rect } from './brew-map-geometry';
-import { LABEL_GAP, REGION_MARGIN, packRegions, type RegionTree } from './brew-map-layout';
+import { LABEL_GAP, REGION_MARGIN, packRegions, type PackingFrame, type RegionTree } from './brew-map-layout';
 import { svgElement, svgText, type NodeView } from './brew-map-shared';
 
 // Title size per depth: category, family, group, style.
@@ -98,9 +98,8 @@ export function createRegions(layer: SVGGElement) {
   }
 
   return {
-    // Builds the hierarchy for the active batches in style order and gives each batch its anchor,
-    // packing the regions to fill a map area with the given width-to-height ratio.
-    build(views: NodeView[], styleOrder: string[], aspect: number) {
+    // Builds the hierarchy for the active batches in style order and gives each batch its anchor.
+    build(views: NodeView[], styleOrder: string[], frame: PackingFrame) {
       roots = [];
       all = [];
       layer.replaceChildren();
@@ -133,7 +132,7 @@ export function createRegions(layer: SVGGElement) {
         region.shape.style.stroke = shade(color, 0.3);
         region.label.style.fill = shade(color, 0.62);
       }
-      packRegions(roots.map(toTree), aspect);
+      packRegions(roots.map(toTree), frame);
     },
 
     clear() {

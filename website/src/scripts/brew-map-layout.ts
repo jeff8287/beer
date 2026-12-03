@@ -2,6 +2,8 @@
 
 export type ForceMode = 'springs' | 'anchors';
 export type Point = { x: number; y: number };
+// The map area regions are packed into: a shape to fill on wide screens, or a width not to exceed on phones.
+export type PackingFrame = { aspect: number } | { maxWidth: number };
 
 export interface Body {
   x: number;
@@ -137,28 +139,29 @@ function flowRows(items: Packed[], gap: number, maxRowWidth: number): Packed {
   };
 }
 
-// Tries every row width that ends a row after one more item and keeps the arrangement that would
-// appear largest when fitted into a frame with the given width-to-height ratio.
-function flow(items: Packed[], gap: number, aspect: number): Packed {
-  let best: Packed | undefined;
-  let bestSize = Infinity;
+function smallest(candidates: Packed[], cost: (candidate: Packed) => number): Packed {
+  return candidates.reduce((best, candidate) => (cost(candidate) < cost(best) ? candidate : best));
+}
+
+// Tries every row width that ends a row after one more item. In a shape frame it keeps the arrangement
+// that would appear largest when fitted into the frame; under a width limit, the shortest one that fits.
+function flow(items: Packed[], gap: number, frame: PackingFrame): Packed {
   let rowWidth = -gap;
-  for (const item of items) {
+  const candidates = items.map((item) => {
     rowWidth += gap + item.width;
-    const candidate = flowRows(items, gap, Math.max(rowWidth, ...items.map((other) => other.width)));
-    const size = Math.max(candidate.width / aspect, candidate.height);
-    if (size < bestSize) {
-      best = candidate;
-      bestSize = size;
-    }
-  }
-  return best!;
+    return flowRows(items, gap, Math.max(rowWidth, ...items.map((other) => other.width)));
+  });
+  if ('aspect' in frame) return smallest(candidates, (candidate) => Math.max(candidate.width / frame.aspect, candidate.height));
+  const fitting = candidates.filter((candidate) => candidate.width <= frame.maxWidth);
+  return fitting.length > 0 ? smallest(fitting, (candidate) => candidate.height) : smallest(candidates, (candidate) => candidate.width);
 }
 
 // A region's block: its title on top, then its contents, all inside REGION_MARGIN.
-function packRegion(region: RegionTree, aspect: number): Packed {
+function packRegion(region: RegionTree, frame: PackingFrame): Packed {
+  // Under a width limit the contents must leave room for this region's margins.
+  const inside = 'maxWidth' in frame ? { maxWidth: frame.maxWidth - REGION_MARGIN * 2 } : frame;
   const inner = region.children.length > 0
-    ? flow(region.children.map((child) => packRegion(child, aspect)), REGION_GAP, aspect)
+    ? flow(region.children.map((child) => packRegion(child, inside)), REGION_GAP, inside)
     : memberGrid(region.members);
   const header = region.label.height + LABEL_GAP;
   return {
@@ -171,9 +174,8 @@ function packRegion(region: RegionTree, aspect: number): Packed {
 }
 
 // Gives every batch an anchor so each region gets its own block, nested in its parent and clear of its siblings.
-// aspect is the width-to-height ratio of the map area the blocks should fill.
-export function packRegions(roots: RegionTree[], aspect: number): void {
-  const packed = flow(roots.map((root) => packRegion(root, aspect)), REGION_GAP * 2, aspect);
+export function packRegions(roots: RegionTree[], frame: PackingFrame): void {
+  const packed = flow(roots.map((root) => packRegion(root, frame)), REGION_GAP * 2, frame);
   packed.place(-packed.width / 2, -packed.height / 2);
 }
 

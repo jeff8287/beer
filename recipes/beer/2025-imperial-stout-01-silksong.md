@@ -9,7 +9,7 @@ og: 1.108
 fg: 1.046
 abv: 8.14
 ibu:
-srm:
+srm: 25  # 맥아 + 블랙스트랩 당밀(약 80°L) + 메이플 시럽(35 SRM), Morey 공식
 ingredients:
   malts:
     - name: Maris Otter Pale
