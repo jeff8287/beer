@@ -104,6 +104,8 @@ const recipes = defineCollection({
     // Tastings scored like a BJCP scoresheet. The 50-point total is the sum of the five categories.
     tastings: z.array(z.object({
       date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]),
+      // Who tasted, when someone other than the brewer left the record.
+      taster: z.string().optional(),
       // Time since packaging or other aging, written freely (e.g. "병입 후 3주").
       aging: z.string().optional(),
       aroma: tastingScore(12),

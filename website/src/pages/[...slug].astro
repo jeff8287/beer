@@ -55,6 +55,9 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
         <a class="compare-link" href={`${base}compare/${familyStyle}/`}>Compare {familySize} {d.style} batches</a>
       )}
       <a class="label-link" href={`${base}label/${recipe.id}/`}>Bottle label</a>
+      {d.status !== 'planned' && (
+        <a class="taste-link" href={`${base}taste/${recipe.id}/`}>시음 기록 남기기</a>
+      )}
       {d.source_url && (
         <p class="source-link">
           📖 <strong>원본 레시피:</strong>{' '}
@@ -208,7 +211,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       </section>
     )}
 
-    {d.tastings.length > 0 && <TastingRecords tastings={d.tastings} />}
+    {d.status !== 'planned' && <TastingRecords recipeId={recipe.id} tastings={d.tastings} />}
 
     {d.brew_notes && (
       <section>
@@ -253,7 +256,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
   .badge[data-status="conditioning"] { background: #f39c12; }
   .badge[data-status="ready"] { background: #27ae60; }
   .badge[data-status="archived"] { background: #95a5a6; }
-  .brew-day-link, .compare-link, .label-link {
+  .brew-day-link, .compare-link, .label-link, .taste-link {
     display: inline-block;
     margin-bottom: 0.5rem;
     margin-right: 0.5rem;
@@ -264,6 +267,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
     font-weight: 700;
     text-decoration: none;
   }
+  .taste-link { border-color: #8b4513; background: #8b4513; color: #fff; }
   .source-link {
     background: #fff8e7;
     border-left: 4px solid #d4a574;

@@ -1,0 +1,165 @@
+---
+import { getCollection } from 'astro:content';
+import { getImage } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import { TASTING_TOTAL_MAX, tastingCategories } from '../../data/tasting';
+import { loadPhoto } from '../../utils/photos';
+
+export async function getStaticPaths() {
+  const recipes = await getCollection('recipes');
+  return recipes.map((recipe) => ({ params: { slug: recipe.id }, props: { recipe } }));
+}
+
+const { recipe } = Astro.props;
+const d = recipe.data;
+const base = import.meta.env.BASE_URL;
+const recipePath = base + recipe.id + '/';
+const imagePath = d.thumbnail ?? d.photos[0];
+const photo = imagePath ? await loadPhoto(imagePath) : undefined;
+const image = photo ? await getImage({ src: photo, width: 240, height: 240, fit: 'cover', format: 'webp' }) : null;
+// Sliders start in the middle of each category.
+const categories = tastingCategories.map((category) => ({ ...category, start: Math.round(category.max / 2) }));
+const startTotal = categories.reduce((sum, category) => sum + category.start, 0);
+---
+
+<Base title={'Leave a tasting · ' + d.name}>
+  <div class="taste">
+    <a href={recipePath} class="taste-back">&larr; 레시피 보기</a>
+    <div class="taste-beer">
+      {image && <img src={image.src} alt="" width="72" height="72" />}
+      <div>
+        <h1>시음 기록 남기기</h1>
+        <p>{d.name}</p>
+      </div>
+    </div>
+    <p class="taste-intro">BJCP 채점표 기준으로 다섯 항목에 점수를 매겨 주세요. 메모는 쓰고 싶은 항목만 적으면 돼요.</p>
+
+    <form class="taste-form" data-taste-form data-recipe={recipe.id} data-recipe-path={recipePath}>
+      <div class="taste-fields">
+        <label>
+          <span>이름 <small>선택</small></span>
+          <input name="taster" type="text" maxlength="40" autocomplete="nickname" />
+        </label>
+        <label>
+          <span>시음일</span>
+          <input name="date" type="date" required data-today />
+        </label>
+        <label>
+          <span>숙성 기간 <small>선택</small></span>
+          <input name="aging" type="text" maxlength="40" placeholder="병입 후 3주" />
+        </label>
+      </div>
+
+      {categories.map((category) => (
+        <fieldset class="taste-category">
+          <legend>
+            <span>{category.korean} <small>{category.label}</small></span>
+            <output name={category.key + '-out'} for={category.key}>{category.start}</output>
+            <span class="taste-max">/ {category.max}</span>
+          </legend>
+          <p class="taste-hint">{category.hint}</p>
+          <input
+            name={category.key}
+            id={category.key}
+            type="range"
+            min="0"
+            max={category.max}
+            step="1"
+            value={category.start}
+            aria-label={category.korean + ' 점수, ' + category.max + '점 만점'}
+          />
+          <textarea name={category.key + '-notes'} rows="2" maxlength="500" placeholder="메모 (선택)" aria-label={category.korean + ' 메모'}></textarea>
+        </fieldset>
+      ))}
+
+      <div class="taste-submit">
+        <p class="taste-total">총점 <output name="total">{startTotal}</output> / {TASTING_TOTAL_MAX}</p>
+        <button type="submit">기록 보내기</button>
+      </div>
+      <p class="taste-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</Base>
+
+<script>
+  import { startTastingForm } from '../../scripts/tasting-form';
+
+  const form = document.querySelector<HTMLFormElement>('[data-taste-form]');
+  if (form) startTastingForm(form);
+</script>
+
+<style>
+  .taste { max-width: 36rem; }
+  .taste-back { display: inline-block; margin-bottom: 1rem; font-size: 0.9rem; }
+  .taste-beer { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.75rem; }
+  .taste-beer img { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; flex: none; }
+  .taste-beer h1 { font-size: 1.6rem; color: #8b4513; line-height: 1.2; }
+  .taste-beer p { color: #333; font-weight: 600; }
+  .taste-intro { color: #333; margin-bottom: 1.25rem; }
+
+  .taste-fields { display: grid; gap: 0.75rem; margin-bottom: 1.25rem; }
+  .taste-fields label { display: grid; gap: 0.25rem; font-weight: 600; color: #333; }
+  small { font-weight: 400; color: #666; font-size: 0.8rem; }
+  input[type='text'], input[type='date'], textarea {
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid #cdbfae;
+    border-radius: 6px;
+    background: #fff;
+    font: inherit;
+    font-weight: 400;
+    color: #1a1a1a;
+  }
+  textarea { resize: vertical; }
+
+  .taste-category {
+    margin-bottom: 0.9rem;
+    padding: 0.8rem 0.9rem 0.9rem;
+    border: 1px solid #e0d5c7;
+    border-radius: 10px;
+    background: #fffdf8;
+  }
+  .taste-category legend {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    width: 100%;
+    float: left;
+    font-weight: 700;
+    color: #1a1a1a;
+  }
+  .taste-category legend > span:first-child { margin-right: auto; }
+  .taste-category output { font-size: 1.4rem; color: #8b4513; }
+  .taste-max { color: #555; font-weight: 600; }
+  .taste-hint { clear: both; color: #555; font-size: 0.85rem; margin-bottom: 0.35rem; }
+  input[type='range'] { width: 100%; margin: 0.4rem 0 0.6rem; accent-color: #8b4513; height: 1.6rem; }
+
+  .taste-submit {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 1rem -0.25rem 0;
+    padding: 0.75rem 0.25rem;
+    background: #faf9f6;
+    border-top: 1px solid #e0d5c7;
+  }
+  .taste-total { font-weight: 700; color: #333; }
+  .taste-total output { font-size: 1.5rem; color: #8b4513; }
+  .taste-submit button {
+    padding: 0.65rem 1.4rem;
+    border: none;
+    border-radius: 6px;
+    background: #8b4513;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .taste-submit button:disabled { background: #a8917d; cursor: progress; }
+  .taste-status { min-height: 1.5rem; margin-top: 0.5rem; font-weight: 600; }
+  .taste-status.is-error { color: #a93226; }
+  .taste-status.is-done { color: #1e7a3c; }
+</style>

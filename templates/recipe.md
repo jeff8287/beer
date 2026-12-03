@@ -51,6 +51,7 @@ cost:
 
 tastings: []  # BJCP 채점표 구조의 시음 기록. 시음할 때마다 하나씩 추가 (총점 50점은 자동 합산)
   # - date: "2026-10-01"                   # 시음일
+  #   taster: ""                           # 시음한 사람 (선택)
   #   aging: "병입 후 3주"                   # 숙성 기간
   #   aroma: { score: 9, notes: "" }        # 향, 12점 만점
   #   appearance: { score: 2, notes: "" }   # 외관, 3점 만점

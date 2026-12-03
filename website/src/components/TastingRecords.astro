@@ -1,85 +1,67 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import { tastingCategories } from '../data/tasting';
 
 interface Props {
+  recipeId: string;
   tastings: CollectionEntry<'recipes'>['data']['tastings'];
 }
 
-const { tastings } = Astro.props;
-
-// BJCP scoresheet categories in sheet order, with their maximum points.
-const categories = [
-  { key: 'aroma', label: 'Aroma', max: 12 },
-  { key: 'appearance', label: 'Appearance', max: 3 },
-  { key: 'flavor', label: 'Flavor', max: 20 },
-  { key: 'mouthfeel', label: 'Mouthfeel', max: 5 },
-  { key: 'overall', label: 'Overall Impression', max: 10 },
-] as const;
-const TOTAL_MAX = 50;
-
-const sheets = [...tastings]
-  .sort((a, b) => a.date.localeCompare(b.date))
-  .map((tasting) => ({
-    ...tasting,
-    rows: categories.map((category) => ({ ...category, ...tasting[category.key] })),
-    total: categories.reduce((sum, category) => sum + tasting[category.key].score, 0),
-  }));
+const { recipeId, tastings } = Astro.props;
+const base = import.meta.env.BASE_URL;
+// The brewer's tastings from the recipe, in the shape visitor tastings arrive in.
+const brewerTastings = tastings.map((tasting) => ({
+  date: tasting.date,
+  taster: tasting.taster ?? '',
+  aging: tasting.aging ?? '',
+  scores: Object.fromEntries(tastingCategories.map(({ key }) => [key, tasting[key]])),
+}));
 ---
 
-<section class="tastings">
-  <h2>Tasting Scores</h2>
-  {sheets.map((sheet) => (
-    <div class="tasting">
-      <p class="tasting-head">
-        <strong>{sheet.date}</strong>
-        {sheet.aging && <span>{sheet.aging}</span>}
-        <span class="tasting-total">{sheet.total} / {TOTAL_MAX}</span>
-      </p>
-      <table>
-        <colgroup>
-          <col class="col-label" />
-          <col class="col-score" />
-          <col />
-        </colgroup>
-        <tbody>
-          {sheet.rows.map((row) => (
-            <tr>
-              <th scope="row">{row.label}</th>
-              <td class="tasting-score">
-                <span class="tasting-meter" aria-hidden="true">
-                  <span style={'width:' + ((row.score / row.max) * 100).toFixed(1) + '%'}></span>
-                </span>
-                {row.score} / {row.max}
-              </td>
-              <td>{row.notes}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            <td class="tasting-score">{sheet.total} / {TOTAL_MAX}</td>
-            <td></td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  ))}
+<section class="tastings" id="tastings" data-tastings data-recipe={recipeId}>
+  <div class="tastings-head">
+    <h2>Tasting Scores</h2>
+    <a class="tastings-add" href={base + 'taste/' + recipeId + '/'}>시음 기록 남기기</a>
+  </div>
+  <div data-tasting-list></div>
+  <p class="tastings-status" data-tasting-status role="status"></p>
+  <script type="application/json" data-brewer-tastings set:html={JSON.stringify(brewerTastings).replace(/</g, '\\u003c')}></script>
 </section>
 
-<style>
-  .tasting { margin-bottom: 1.25rem; }
-  .tasting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; margin-bottom: 0.4rem; color: #444; }
-  .tasting-head strong { color: #1a1a1a; }
-  .tasting-total { margin-left: auto; font-size: 1.1rem; font-weight: 700; color: #8b4513; }
+<script>
+  import { showTastings } from '../scripts/tasting-records';
+
+  const section = document.querySelector<HTMLElement>('[data-tastings]');
+  if (section) showTastings(section);
+</script>
+
+<style is:global>
+  .tastings-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .tastings-add {
+    padding: 0.4rem 0.9rem;
+    border-radius: 4px;
+    background: #8b4513;
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .tastings-add:hover { background: #6f360f; }
+  .tastings-status { color: #555; margin: 0.5rem 0; }
+  .tastings-status:empty { display: none; }
+  .tastings .tasting { margin: 0.75rem 0 1.25rem; }
+  .tastings .tasting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; margin-bottom: 0.4rem; color: #444; }
+  .tastings .tasting-head strong { color: #1a1a1a; }
+  .tastings .tasting-taster { font-weight: 600; color: #5a3a1e; }
+  .tastings .tasting-total { margin-left: auto; font-size: 1.1rem; font-weight: 700; color: #8b4513; }
   /* Fixed columns keep every tasting's table aligned with the others. */
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .col-label { width: 10rem; }
-  .col-score { width: 8rem; }
-  th, td { padding: 0.4rem 0.75rem; text-align: left; border-bottom: 1px solid #eee; vertical-align: top; }
-  th { font-weight: 600; color: #555; font-size: 0.85rem; white-space: nowrap; }
-  .tasting-score { white-space: nowrap; font-weight: 600; }
-  .tasting-meter {
+  .tastings table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .tastings .col-label { width: 10rem; }
+  .tastings .col-score { width: 8rem; }
+  .tastings th, .tastings td { padding: 0.4rem 0.75rem; text-align: left; border-bottom: 1px solid #eee; vertical-align: top; }
+  .tastings th { font-weight: 600; color: #555; font-size: 0.85rem; white-space: nowrap; }
+  .tastings td { overflow-wrap: anywhere; }
+  .tastings .tasting-score { white-space: nowrap; font-weight: 600; }
+  .tastings .tasting-meter {
     display: inline-block;
     width: 3.5rem;
     height: 0.45rem;
@@ -89,13 +71,13 @@ const sheets = [...tastings]
     vertical-align: 0.1rem;
     overflow: hidden;
   }
-  .tasting-meter span { display: block; height: 100%; background: #d4a574; }
-  tfoot th, tfoot td { border-bottom: none; border-top: 2px solid #e0d5c7; }
+  .tastings .tasting-meter span { display: block; height: 100%; background: #d4a574; }
+  .tastings tfoot th, .tastings tfoot td { border-bottom: none; border-top: 2px solid #e0d5c7; }
   @media (max-width: 520px) {
-    .col-label { width: 6.5rem; }
-    .col-score { width: 4.5rem; }
-    th { white-space: normal; }
-    th, td { padding: 0.4rem 0.4rem; }
-    .tasting-meter { display: none; }
+    .tastings .col-label { width: 6.5rem; }
+    .tastings .col-score { width: 4.5rem; }
+    .tastings th { white-space: normal; }
+    .tastings th, .tastings td { padding: 0.4rem 0.4rem; }
+    .tastings .tasting-meter { display: none; }
   }
 </style>

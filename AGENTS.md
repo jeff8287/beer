@@ -50,9 +50,10 @@ YAML frontmatter 필수 필드:
 - `process`: mash/sparge/boil 상세 (optional)
 - `cost`: `{ total_krw, breakdown: [{ item, cost_krw }] }` (optional)
 - `tastings`: BJCP 채점표 구조의 시음 기록 배열 (optional). 시음할 때마다 `{ date, aging, aroma, appearance, flavor, mouthfeel, overall }`를 하나씩 추가
-  - `date`: 시음일, `aging`: 숙성 기간 (string, e.g., "병입 후 3주", optional)
+  - `date`: 시음일, `taster`: 시음한 사람 (optional), `aging`: 숙성 기간 (string, e.g., "병입 후 3주", optional)
   - 항목별 `{ score, notes }`: `aroma` 12점, `appearance` 3점, `flavor` 20점, `mouthfeel` 5점, `overall` 10점 만점
   - 총점(50점 만점)은 웹사이트가 다섯 항목을 합산해서 표시. 자유 문자열 `tasting_notes`는 따로 유지
+  - 방문자가 사이트의 시음 기록 페이지(`/taste/<레시피>/`)에서 남긴 기록은 Supabase `beer_tastings` 테이블에 저장되고 레시피 페이지에 함께 표시됨 (`supabase/beer_tastings.sql`)
 - `photos`: 사진 경로 배열 (optional)
 - `tags`: `[beer, ...]`
 
