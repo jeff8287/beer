@@ -1,5 +1,5 @@
 import { defineCollection, z } from 'astro:content';
-import { glob } from 'astro/loaders';
+import { file, glob } from 'astro/loaders';
 
 // One category of a BJCP scoresheet: points out of the category maximum and a comment.
 const tastingScore = (max: number) => z.object({
@@ -132,4 +132,10 @@ const recipes = defineCollection({
   }),
 });
 
-export const collections = { recipes };
+// Ingredients on hand, from inventory.yaml at the repository root. Each section (hops, yeasts, malts)
+// becomes one entry, checked against the inventory schema in src/utils/inventory.ts.
+const inventory = defineCollection({
+  loader: file('../inventory.yaml'),
+});
+
+export const collections = { recipes, inventory };

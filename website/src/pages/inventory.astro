@@ -1,0 +1,233 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { ingredientId, type IngredientType } from '../utils/ingredients';
+import { loadInventory, onHandByName, recipeNeeds } from '../utils/inventory';
+import { compareRecipes } from '../utils/recipes';
+import { checkStock, formatAmount, stockLabel } from '../utils/stock';
+
+const base = import.meta.env.BASE_URL;
+const inventory = await loadInventory();
+const onHand = onHandByName(inventory);
+const recipes = (await getCollection('recipes')).sort(compareRecipes);
+
+const statusOrder = { ready: 0, check: 1, short: 2 };
+// Batches that can be brewed now come first, then the ones closest to it.
+const brews = recipes
+  .map((recipe) => {
+    const needs = recipeNeeds(recipe.data);
+    return { recipe, needs, check: checkStock(needs, onHand, 1) };
+  })
+  .sort((a, b) => statusOrder[a.check.status] - statusOrder[b.check.status] || a.check.shortCount - b.check.shortCount);
+
+// Ingredients that some recipe uses have an entry in the ingredient index.
+const indexed = new Set(recipes.flatMap(({ data }) => [
+  ...data.ingredients.malts.map((malt) => ingredientId('malt', malt.name)),
+  ...data.ingredients.hops.map((hop) => ingredientId('hop', hop.name)),
+  ingredientId('yeast', data.ingredients.yeast.name),
+]));
+function indexHref(type: IngredientType, name: string): string | null {
+  const id = ingredientId(type, name);
+  return indexed.has(id) ? base + 'ingredients/#' + id : null;
+}
+---
+
+<Base title="Inventory">
+  <h1>Inventory</h1>
+  <p class="subtitle">Ingredients on hand from inventory.yaml, and what {brews.length} batches would still need</p>
+
+  <nav class="sections">
+    <a href="#on-hand">On hand</a>
+    <a href="#brew">What can I brew</a>
+  </nav>
+
+  <section id="on-hand">
+    <h2>On hand</h2>
+
+    <h3>Hops</h3>
+    <table>
+      <thead><tr><th>Hop</th><th>Weight</th><th>Alpha acid</th><th>Purchased</th></tr></thead>
+      <tbody>
+        {inventory.hops.map((hop) => {
+          const href = indexHref('hop', hop.name);
+          return (
+            <tr>
+              <td>{href ? <a href={href}>{hop.name}</a> : hop.name}</td>
+              <td class="nowrap">{hop.weight_g === null ? <span class="unknown">not checked</span> : formatAmount(hop.weight_g, 'g')}</td>
+              <td class="nowrap">{hop.alpha_acid_pct === null ? <span class="unknown">—</span> : hop.alpha_acid_pct + '%'}</td>
+              <td class="nowrap">{hop.purchased ?? <span class="unknown">—</span>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+
+    <h3>Yeast</h3>
+    <table>
+      <thead><tr><th>Yeast</th><th>Packs</th><th>Manufactured</th><th></th></tr></thead>
+      <tbody>
+        {inventory.yeasts.map((yeast) => {
+          const href = indexHref('yeast', yeast.name);
+          return (
+            <tr>
+              <td>{href ? <a href={href}>{yeast.name}</a> : yeast.name}</td>
+              <td class="nowrap">{yeast.packs === null ? <span class="unknown">not checked</span> : formatAmount(yeast.packs, 'pack')}</td>
+              <td class="nowrap">{yeast.manufactured ?? <span class="unknown">—</span>}</td>
+              <td></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+
+    <h3>Malts &amp; Adjuncts</h3>
+    {inventory.malts.length === 0 ? (
+      <p class="empty">None on hand.</p>
+    ) : (
+      <table>
+        <thead><tr><th>Malt</th><th>Weight</th><th></th><th></th></tr></thead>
+        <tbody>
+          {inventory.malts.map((malt) => {
+            const href = indexHref('malt', malt.name);
+            return (
+              <tr>
+                <td>{href ? <a href={href}>{malt.name}</a> : malt.name}</td>
+                <td class="nowrap">{malt.weight_kg === null ? <span class="unknown">not checked</span> : formatAmount(malt.weight_kg, 'kg')}</td>
+                <td></td>
+                <td></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    )}
+  </section>
+
+  <section id="brew">
+    <h2>What can I brew</h2>
+    <p class="hint">Each batch is checked on its own. Change a batch size to scale what it needs, with yeast rounded up to whole packs.</p>
+    <div class="brews" data-brews data-on-hand={JSON.stringify(onHand)}>
+      {brews.map(({ recipe, needs, check }) => (
+        <article class="brew" data-brew data-liters={recipe.data.batch_size_liters} data-needs={JSON.stringify(needs)}>
+          <div class="brew-head">
+            <a class="brew-name" href={base + recipe.id + '/'}>{recipe.data.name}</a>
+            <span class="brew-status" data-stock={check.status}>{stockLabel(check)}</span>
+          </div>
+          <p class="brew-meta">
+            <span>{recipe.data.style} · {recipe.data.status}</span>
+            <label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                inputmode="decimal"
+                value={recipe.data.batch_size_liters}
+                aria-label={'Batch size of ' + recipe.data.name + ' in liters'}
+              />
+              L batch
+            </label>
+          </p>
+          <ul class="brew-lines">
+            {check.lines.map((line) => <li class:list={[{ 'is-short': line.short }]}>{line.text}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { checkStock, stockLabel, type Need, type OnHand } from '../utils/stock';
+
+  // Recalculates a batch's shortfall when its batch size changes.
+  const list = document.querySelector<HTMLElement>('[data-brews]');
+  if (list) {
+    const onHand: OnHand = JSON.parse(list.dataset.onHand!);
+    for (const card of list.querySelectorAll<HTMLElement>('[data-brew]')) {
+      const needs: Need[] = JSON.parse(card.dataset.needs!);
+      const recipeLiters = Number(card.dataset.liters);
+      const input = card.querySelector('input')!;
+      const status = card.querySelector<HTMLElement>('.brew-status')!;
+      const lines = card.querySelector('.brew-lines')!;
+      input.addEventListener('input', () => {
+        const liters = Number(input.value);
+        if (!(liters > 0)) return;
+        const check = checkStock(needs, onHand, liters / recipeLiters);
+        status.dataset.stock = check.status;
+        status.textContent = stockLabel(check);
+        lines.replaceChildren(...check.lines.map((line) => {
+          const item = document.createElement('li');
+          item.textContent = line.text;
+          item.classList.toggle('is-short', line.short);
+          return item;
+        }));
+      });
+    }
+  }
+</script>
+
+<style>
+  h1 { font-size: 2rem; color: #8b4513; }
+  .subtitle { color: #555; margin-bottom: 1.25rem; }
+  .sections { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 2rem; font-weight: 600; }
+  .sections a { text-decoration: none; }
+  section { margin-bottom: 3rem; max-width: 900px; }
+  h2 {
+    font-size: 1.4rem;
+    color: #8b4513;
+    border-bottom: 1px solid #e0d5c7;
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.75rem;
+  }
+  h3 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; color: #1a1a1a; }
+  table { width: 100%; border-collapse: collapse; }
+  /* The three stock tables keep the same column positions on wide screens. */
+  @media (min-width: 700px) {
+    table { table-layout: fixed; }
+    th:nth-child(1) { width: 46%; }
+  }
+  th, td { padding: 0.4rem 0.75rem 0.4rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid #eee; }
+  th { font-weight: 600; color: #555; font-size: 0.85rem; }
+  td { font-size: 0.95rem; }
+  .nowrap { white-space: nowrap; }
+  .unknown { color: #666; font-style: italic; }
+  .empty, .hint { color: #555; font-size: 0.95rem; }
+  .hint { margin-bottom: 0.75rem; }
+
+  .brew { padding: 0.85rem 0; border-bottom: 1px solid #e0d5c7; }
+  .brew-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; }
+  .brew-name { font-weight: 700; font-size: 1.05rem; }
+  .brew-status {
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .brew-status[data-stock='ready'] { background: #e6f4ea; color: #1e7a3c; }
+  .brew-status[data-stock='check'] { background: #fdf3dc; color: #7a4f00; }
+  .brew-status[data-stock='short'] { background: #fbe9e7; color: #a93226; }
+  .brew-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    flex-wrap: wrap;
+    margin: 0.2rem 0 0.4rem;
+    color: #555;
+    font-size: 0.9rem;
+  }
+  .brew-meta label { display: inline-flex; align-items: center; gap: 0.35rem; color: #333; }
+  .brew-meta input {
+    width: 4.5rem;
+    padding: 0.25rem 0.4rem;
+    border: 1px solid #cdbfae;
+    border-radius: 4px;
+    background: #fff;
+    font: inherit;
+    color: #1a1a1a;
+  }
+  /* The list is redrawn in the browser, so its items carry no scoped attribute. */
+  .brew-lines { margin: 0; padding-left: 1.1rem; font-size: 0.92rem; color: #555; }
+  .brew-lines :global(li.is-short) { color: #1a1a1a; }
+</style>

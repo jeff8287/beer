@@ -109,6 +109,7 @@ notes/      # 학습 노트 (private, .gitignored)
 photos/     # 배치별 사진 (public)
 templates/  # 템플릿 파일
 website/    # Astro 웹사이트
+inventory.yaml  # 보유 재료 재고. 사이트 Inventory 페이지(/inventory/)가 읽고, 값이 틀리면 빌드가 실패함
 ```
 
 ## 웹사이트
