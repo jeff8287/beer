@@ -19,7 +19,8 @@ const { recipe } = Astro.props;
 const d = recipe.data;
 const base = import.meta.env.BASE_URL;
 const recipePath = base + recipe.id + '/';
-const recipeUrl = new URL(recipePath, Astro.site).href;
+// Whoever holds the bottle is drinking it, so the QR code opens the tasting form, which links to the recipe.
+const tasteUrl = new URL(base + 'taste/' + recipe.id + '/', Astro.site).href;
 const { abv, ibu, srm } = recipeStats(d);
 
 // "American Pale Ale #01 — RAWR" puts RAWR in large type with the rest as the line above it.
@@ -40,7 +41,7 @@ const imagePath = d.thumbnail ?? d.photos[0];
 const photo = imagePath ? await loadPhoto(imagePath) : undefined;
 const image = photo ? await getImage({ src: photo, width: Math.min(photo.width, 900), format: 'webp' }) : null;
 const accent = srm != null ? srmToColor(srm) : '#d4a574';
-const qrSvg = await QRCode.toString(recipeUrl, {
+const qrSvg = await QRCode.toString(tasteUrl, {
   type: 'svg',
   margin: 2,
   errorCorrectionLevel: 'M',
@@ -54,7 +55,7 @@ const qrSvg = await QRCode.toString(recipeUrl, {
     <h1>Bottle label</h1>
     <p>
       Four 80 × 120 mm labels for 500 mL bottles on one A4 sheet. Print at 100% scale with margins set to none,
-      then cut along the dashed lines. The QR code opens the recipe page.
+      then cut along the dashed lines. The QR code opens the tasting form, which links to the recipe page.
     </p>
     <button type="button" class="label-print" data-print>Print</button>
   </div>
@@ -81,8 +82,8 @@ const qrSvg = await QRCode.toString(recipeUrl, {
           <div class="label-footer">
             <div class="label-brand">
               <strong>BCD Project</strong>
-              <span>Scan for the recipe</span>
-              <span>and leave a tasting</span>
+              <span>Scan to leave a tasting</span>
+              <span>and see the recipe</span>
             </div>
             <div class="label-qr" set:html={qrSvg} />
           </div>
