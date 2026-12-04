@@ -4,6 +4,7 @@ import { getImage } from 'astro:assets';
 import QRCode from 'qrcode';
 import Base from '../../layouts/Base.astro';
 import { srmToColor } from '../../utils/calc';
+import { previewImage } from '../../utils/og';
 import { loadPhoto } from '../../utils/photos';
 import { recipeStats } from '../../utils/recipes';
 
@@ -49,7 +50,11 @@ const qrSvg = await QRCode.toString(tasteUrl, {
 });
 ---
 
-<Base title={'Bottle label · ' + d.name}>
+<Base
+  title={'Bottle label · ' + d.name}
+  description={'Printable 80 × 120 mm bottle labels for ' + d.name + ', with a QR code to the tasting form'}
+  image={await previewImage(d)}
+>
   <div class="label-tools">
     <a href={recipePath} class="label-back">&larr; Back to recipe</a>
     <h1>Bottle label</h1>

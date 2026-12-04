@@ -8,6 +8,7 @@ import { bjcpStyles } from '../data/bjcp-styles';
 import { srmToColor } from '../utils/calc';
 import { batchCost, bottleLabel, formatWon } from '../utils/cost';
 import { ingredientId } from '../utils/ingredients';
+import { previewImage, previewSummary } from '../utils/og';
 import { loadPhoto } from '../utils/photos';
 import { batchFamilies, batchFamily, recipeStats } from '../utils/recipes';
 
@@ -35,11 +36,12 @@ const { abv, ibu, srm } = recipeStats(d);
 const srmColor = srm != null ? srmToColor(srm) : null;
 const bjcp = bjcpStyles[d.style.trim()];
 const cost = batchCost(d);
+const preview = await previewImage(d);
 
 const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: number }) => sum + m.weight_kg, 0);
 ---
 
-<Base title={d.name}>
+<Base title={d.name} description={previewSummary(d)} image={preview}>
   <article>
     <a href={base} class="back">&larr; Back to list</a>
 

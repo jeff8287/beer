@@ -1,7 +1,9 @@
 ---
 import { getCollection } from 'astro:content';
 import BrewMeasurements from '../../components/BrewMeasurements.astro';
+import LinkPreview from '../../components/LinkPreview.astro';
 import { sgToPlato } from '../../utils/calc';
+import { previewImage, previewSummary } from '../../utils/og';
 
 export async function getStaticPaths() {
   const recipes = await getCollection('recipes');
@@ -68,6 +70,7 @@ const stats = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{d.name} | Brew Day Sheet</title>
+    <LinkPreview title={d.name + ' | Brew Day Sheet'} description={'Brew day sheet · ' + previewSummary(d)} image={await previewImage(d)} />
   </head>
   <body data-beer-tone={(brewersFriend?.srm ?? d.srm ?? 0) >= 25 ? "stout" : "amber"}>
     <main>

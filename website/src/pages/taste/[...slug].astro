@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import { getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import { TASTING_TOTAL_MAX, tastingCategories } from '../../data/tasting';
+import { previewImage } from '../../utils/og';
 import { loadPhoto } from '../../utils/photos';
 
 export async function getStaticPaths() {
@@ -25,7 +26,11 @@ const startTotal = categories.reduce((sum, category) => sum + category.start, 0)
 const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
 ---
 
-<Base title={'Leave a tasting · ' + d.name}>
+<Base
+  title={'Leave a tasting · ' + d.name}
+  description={d.name + ' 시음 기록을 남겨 주세요. BJCP 채점표 다섯 항목으로 50점 만점이에요.'}
+  image={await previewImage(d)}
+>
   <div class="taste">
     <a href={recipePath} class="taste-back">&larr; 레시피 보기</a>
     <div class="taste-beer">
