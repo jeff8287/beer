@@ -1,0 +1,87 @@
+# 서울홈브루에서 파는 판매 단위와 가격. Inventory 페이지의 장보기 목록(/inventory/#shopping)이
+# planned 레시피의 부족분을 이 단위로 묶고 금액을 계산한다. 값이 틀리면 사이트 빌드가 실패한다.
+#
+# - name은 레시피에 적는 재료 이름이다. 표기가 달라도 website/src/utils/ingredients.ts의
+#   이름 통일 표로 같은 재료로 본다. 같은 재료를 두 번 적으면 빌드가 실패한다.
+# - size_g는 한 봉지 무게(g), price_krw는 옵션 추가금을 더한 판매가(원)다.
+# - 품절 옵션은 뺐다(Sabro·Columbus 500 g).
+# - 표에 없는 재료는 장보기 목록에 "not in the shop catalog"로 따로 나온다.
+
+shop:
+  name: 서울홈브루
+  url: https://www.seoulhomebrew.co.kr/
+  checked: 2026-12-04            # 가격을 확인한 날
+  shipping_krw: 4000
+  free_shipping_over_krw: 70000
+
+products:
+  # 맥아
+  - name: "Briess 2 Row Brewer's Malt"
+    product: "Briess 2 Row Brewer's Malt (Base) 브루어스"
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=190&cate_no=73
+    units:
+      - { size_g: 500, price_krw: 3500 }
+      - { size_g: 2000, price_krw: 12000 }
+      - { size_g: 5000, price_krw: 28000 }
+  - name: Briess Munich Malt 10L
+    product: Briess Munich Malt 10L (Munich Malts) 뮤닉 10엘
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=180&cate_no=73
+    units:
+      - { size_g: 500, price_krw: 3500 }
+      - { size_g: 2000, price_krw: 12000 }
+      - { size_g: 5000, price_krw: 28000 }
+  - name: Brewers Oat Flakes
+    product: Brewers Oat Flakes 오트 플레이크
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=493&cate_no=73
+    units:
+      - { size_g: 500, price_krw: 4500 }
+      - { size_g: 1000, price_krw: 8000 }
+  - name: Briess Caramel Malt 60L
+    product: Briess Caramel Malt 60L (Specialty/Caramel) 카라멜 60엘
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=183&cate_no=73
+    units:
+      - { size_g: 100, price_krw: 1500 }
+      - { size_g: 500, price_krw: 4400 }
+      - { size_g: 2000, price_krw: 14400 }
+  - name: Briess Chocolate Malt 350L
+    product: Briess Chocolate Malt 350L (Specialty/Dark Roasted) 초콜릿 맥아
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=323&cate_no=73
+    units:
+      - { size_g: 100, price_krw: 1500 }
+      - { size_g: 500, price_krw: 4800 }
+      - { size_g: 2000, price_krw: 15300 }
+  - name: Briess Roasted Barley 300L
+    product: Briess Roasted Barley 300L (Specialty/Roasted) 로스티드 발리
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=185&cate_no=73
+    units:
+      - { size_g: 100, price_krw: 1500 }
+      - { size_g: 500, price_krw: 4800 }
+      - { size_g: 2000, price_krw: 15300 }
+  - name: Weyermann CaraRed
+    product: Weyermann CaraRed Malt 16 - 23L (Specialty/Caramel) 카라레드
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=172&cate_no=73
+    units:
+      - { size_g: 100, price_krw: 1500 }
+      - { size_g: 500, price_krw: 4400 }
+      - { size_g: 2000, price_krw: 14400 }
+  - name: Simpsons Aromatic Malt
+    product: Simpsons Malt - Aromatic malt 아로마틱 맥아
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=876&cate_no=73
+    units:
+      - { size_g: 100, price_krw: 1500 }
+      - { size_g: 500, price_krw: 4500 }
+      - { size_g: 2000, price_krw: 14000 }
+
+  # 홉
+  - name: Sabro
+    product: Sabro 12-16% (Pellets) 사브로 홉
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=609&cate_no=83
+    units:
+      - { size_g: 28, price_krw: 4500 }
+      - { size_g: 100, price_krw: 12500 }
+  - name: Columbus
+    product: Columbus 12-17.5% (pellets) 콜럼버스 홉
+    url: https://www.seoulhomebrew.co.kr/product/detail.html?product_no=316&cate_no=83
+    units:
+      - { size_g: 28, price_krw: 3500 }
+      - { size_g: 100, price_krw: 10000 }

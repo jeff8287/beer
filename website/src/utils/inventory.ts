@@ -5,7 +5,7 @@ import type { Need, OnHand, StockUnit } from './stock';
 
 // Schema of inventory.yaml. Every field has to be written out, and an empty value (null) means the
 // stock has not been checked yet. Unknown fields and wrong values fail the build.
-const isoDate = z.union([
+export const isoDate = z.union([
   z.date().transform((date) => date.toISOString().slice(0, 10)),
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
 ]);

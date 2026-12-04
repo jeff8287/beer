@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 import { ingredientId, type IngredientType } from '../utils/ingredients';
 import { loadInventory, onHandByName, recipeNeeds } from '../utils/inventory';
 import { compareRecipes } from '../utils/recipes';
+import { loadCatalog, shoppingList, type Purchase, type ShoppingLine } from '../utils/shopping';
 import { checkStock, formatAmount, stockLabel } from '../utils/stock';
 
 const base = import.meta.env.BASE_URL;
@@ -30,14 +31,31 @@ function indexHref(type: IngredientType, name: string): string | null {
   const id = ingredientId(type, name);
   return indexed.has(id) ? base + 'ingredients/#' + id : null;
 }
+
+const catalog = await loadCatalog();
+const planned = recipes.filter((recipe) => recipe.data.status === 'planned');
+const shopping = shoppingList(planned, onHand, catalog);
+const uncheckedCounted = shopping.lines.some((line) => line.onHand === null && line.purchase);
+
+function won(krw: number): string {
+  return '₩' + krw.toLocaleString('en-US');
+}
+function bagsText(purchase: Purchase): string {
+  return purchase.bags.map((bag) => formatAmount(bag.unit.size_g / 1000, 'kg') + ' × ' + bag.count).join(' + ');
+}
+function leftOver(line: ShoppingLine, purchase: Purchase): number {
+  const bought = line.unit === 'kg' ? purchase.grams / 1000 : purchase.grams;
+  return bought - line.toBuy;
+}
 ---
 
 <Base title="Inventory">
   <h1>Inventory</h1>
-  <p class="subtitle">Ingredients on hand from inventory.yaml, and what {brews.length} batches would still need</p>
+  <p class="subtitle">Ingredients on hand from inventory.yaml, a shopping list for planned batches, and what {brews.length} batches would still need</p>
 
   <nav class="sections">
     <a href="#on-hand">On hand</a>
+    <a href="#shopping">Shopping list</a>
     <a href="#brew">What can I brew</a>
   </nav>
 
@@ -100,6 +118,72 @@ function indexHref(type: IngredientType, name: string): string | null {
           })}
         </tbody>
       </table>
+    )}
+  </section>
+
+  <section id="shopping">
+    <h2>Shopping list</h2>
+    {planned.length === 0 ? (
+      <p class="empty">No planned batches.</p>
+    ) : (
+      <Fragment>
+        <p class="hint">
+          What the planned batches still need after the stock above, in {catalog.shop.name} bags. Each ingredient gets
+          the bags that leave the least over, and the cheaper bags when two choices leave the same. Prices checked
+          {' ' + catalog.shop.checked}.
+        </p>
+        <ul class="planned">
+          {planned.map((recipe) => (
+            <li><a href={base + recipe.id + '/'}>{recipe.data.name}</a> · {recipe.data.batch_size_liters} L</li>
+          ))}
+        </ul>
+        <div class="table-scroll">
+          <table class="shopping">
+            <thead>
+              <tr><th>Ingredient</th><th>Planned</th><th>On hand</th><th>Buy</th><th>Left over</th><th>Price</th></tr>
+            </thead>
+            <tbody>
+              {shopping.lines.map((line) => (
+                <tr class:list={[{ 'is-covered': !line.purchase }]}>
+                  <td>
+                    {line.name}
+                    {line.product && <a class="product" href={line.product.url}>{line.product.product}</a>}
+                  </td>
+                  <td class="nowrap">{formatAmount(line.need, line.unit)}</td>
+                  <td class="nowrap">
+                    {line.onHand === null ? <span class="unknown">not checked</span> : formatAmount(line.onHand, line.unit)}
+                  </td>
+                  <td>{line.purchase ? bagsText(line.purchase) : 'Covered'}</td>
+                  <td class="nowrap">{line.purchase ? formatAmount(leftOver(line, line.purchase), line.unit) : '—'}</td>
+                  <td class="nowrap price">{line.purchase ? won(line.purchase.price_krw) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr><th colspan="5">Bags</th><td class="nowrap price">{won(shopping.subtotal_krw)}</td></tr>
+              <tr>
+                <th colspan="5">Shipping <small>(free from {won(catalog.shop.free_shipping_over_krw)})</small></th>
+                <td class="nowrap price">{won(shopping.shipping_krw)}</td>
+              </tr>
+              <tr class="total">
+                <th colspan="5">Total</th>
+                <td class="nowrap price">{won(shopping.subtotal_krw + shopping.shipping_krw)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        {uncheckedCounted && (
+          <p class="note">Stock that is not checked counts as none on hand. Weigh it and fill in inventory.yaml.</p>
+        )}
+        {shopping.unpriced.length > 0 && (
+          <Fragment>
+            <h3>Not priced</h3>
+            <ul class="unpriced">
+              {shopping.unpriced.map((item) => <li><strong>{item.name}</strong>: {item.text}</li>)}
+            </ul>
+          </Fragment>
+        )}
+      </Fragment>
     )}
   </section>
 
@@ -193,6 +277,23 @@ function indexHref(type: IngredientType, name: string): string | null {
   .unknown { color: #666; font-style: italic; }
   .empty, .hint { color: #555; font-size: 0.95rem; }
   .hint { margin-bottom: 0.75rem; }
+
+  .planned { margin: 0 0 0.75rem; padding-left: 1.1rem; font-size: 0.95rem; }
+  .table-scroll { overflow-x: auto; }
+  .shopping { min-width: 560px; }
+  @media (min-width: 700px) {
+    .shopping th:nth-child(1) { width: 32%; }
+    .shopping th:nth-child(4) { width: 22%; }
+  }
+  .shopping .product { display: block; font-size: 0.8rem; }
+  .shopping .is-covered td { color: #555; }
+  .shopping .price, .shopping thead th:last-child { text-align: right; padding-right: 0; }
+  .shopping tfoot th { text-align: right; }
+  .shopping tfoot th, .shopping tfoot td { border-bottom: none; }
+  .shopping tfoot tr:first-child th, .shopping tfoot tr:first-child td { border-top: 2px solid #e0d5c7; }
+  .shopping .total th, .shopping .total td { font-weight: 700; color: #1a1a1a; font-size: 1rem; }
+  .note { margin-top: 0.5rem; color: #7a4f00; font-size: 0.9rem; }
+  .unpriced { padding-left: 1.1rem; font-size: 0.95rem; }
 
   .brew { padding: 0.85rem 0; border-bottom: 1px solid #e0d5c7; }
   .brew-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; }

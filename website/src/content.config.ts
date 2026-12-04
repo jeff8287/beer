@@ -138,4 +138,10 @@ const inventory = defineCollection({
   loader: file('../inventory.yaml'),
 });
 
-export const collections = { recipes, inventory };
+// Sale units and prices of the homebrew shop, from shop-catalog.yaml at the repository root. Each
+// section (shop, products) becomes one entry, checked against the catalog schema in src/utils/shopping.ts.
+const shopCatalog = defineCollection({
+  loader: file('../shop-catalog.yaml'),
+});
+
+export const collections = { recipes, inventory, shopCatalog };

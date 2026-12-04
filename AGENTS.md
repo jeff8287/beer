@@ -110,6 +110,7 @@ photos/     # 배치별 사진 (public)
 templates/  # 템플릿 파일
 website/    # Astro 웹사이트
 inventory.yaml  # 보유 재료 재고. 사이트 Inventory 페이지(/inventory/)가 읽고, 값이 틀리면 빌드가 실패함
+shop-catalog.yaml  # 서울홈브루 판매 단위·가격. Inventory 페이지 장보기 목록이 planned 레시피 부족분을 이 단위로 계산함
 ```
 
 ## 웹사이트
