@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { ingredientId, type IngredientType } from '../utils/ingredients';
 import { loadInventory, onHandByName, recipeNeeds } from '../utils/inventory';
+import { formatWon } from '../utils/cost';
 import { compareRecipes } from '../utils/recipes';
 import { loadCatalog, shoppingList, type Purchase, type ShoppingLine } from '../utils/shopping';
 import { checkStock, formatAmount, stockLabel } from '../utils/stock';
@@ -37,9 +38,6 @@ const planned = recipes.filter((recipe) => recipe.data.status === 'planned');
 const shopping = shoppingList(planned, onHand, catalog);
 const uncheckedCounted = shopping.lines.some((line) => line.onHand === null && line.purchase);
 
-function won(krw: number): string {
-  return '₩' + krw.toLocaleString('en-US');
-}
 function bagsText(purchase: Purchase): string {
   return purchase.bags.map((bag) => formatAmount(bag.unit.size_g / 1000, 'kg') + ' × ' + bag.count).join(' + ');
 }
@@ -155,19 +153,19 @@ function leftOver(line: ShoppingLine, purchase: Purchase): number {
                   </td>
                   <td>{line.purchase ? bagsText(line.purchase) : 'Covered'}</td>
                   <td class="nowrap">{line.purchase ? formatAmount(leftOver(line, line.purchase), line.unit) : '—'}</td>
-                  <td class="nowrap price">{line.purchase ? won(line.purchase.price_krw) : '—'}</td>
+                  <td class="nowrap price">{line.purchase ? formatWon(line.purchase.price_krw) : '—'}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              <tr><th colspan="5">Bags</th><td class="nowrap price">{won(shopping.subtotal_krw)}</td></tr>
+              <tr><th colspan="5">Bags</th><td class="nowrap price">{formatWon(shopping.subtotal_krw)}</td></tr>
               <tr>
-                <th colspan="5">Shipping <small>(free from {won(catalog.shop.free_shipping_over_krw)})</small></th>
-                <td class="nowrap price">{won(shopping.shipping_krw)}</td>
+                <th colspan="5">Shipping <small>(free from {formatWon(catalog.shop.free_shipping_over_krw)})</small></th>
+                <td class="nowrap price">{formatWon(shopping.shipping_krw)}</td>
               </tr>
               <tr class="total">
                 <th colspan="5">Total</th>
-                <td class="nowrap price">{won(shopping.subtotal_krw + shopping.shipping_krw)}</td>
+                <td class="nowrap price">{formatWon(shopping.subtotal_krw + shopping.shipping_krw)}</td>
               </tr>
             </tfoot>
           </table>

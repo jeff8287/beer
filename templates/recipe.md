@@ -5,6 +5,8 @@ batch_size_liters: 20
 brew_date: ""
 bottle_date: ""
 finished_date: ""  # 소진일
+bottles: null         # 병입한 병 수 (있으면 병당 비용 표시)
+bottle_size_ml: null  # 병 용량 (mL)
 status: "planned"  # planned | fermenting | conditioning | ready | archived
 
 og: null

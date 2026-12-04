@@ -49,6 +49,8 @@ YAML frontmatter 필수 필드:
   - `other`: `[]` (optional)
 - `process`: mash/sparge/boil 상세 (optional)
 - `cost`: `{ total_krw, breakdown: [{ item, cost_krw }] }` (optional)
+  - 항목 합이 `total_krw`보다 크면 빌드가 실패함. 상세 페이지와 Costs 페이지(`/costs/`)에 리터당 비용이 나옴
+- `bottles`, `bottle_size_ml`: 병입한 병 수와 병 용량(mL) (optional). `bottles`가 있으면 병당 비용도 표시
 - `tastings`: BJCP 채점표 구조의 시음 기록 배열 (optional). 시음할 때마다 `{ date, aging, aroma, appearance, flavor, mouthfeel, overall }`를 하나씩 추가
   - `date`: 시음일, `taster`: 시음한 사람 (optional), `aging`: 숙성 기간 (string, e.g., "병입 후 3주", optional)
   - 항목별 `{ score, notes }`: `aroma` 12점, `appearance` 3점, `flavor` 20점, `mouthfeel` 5점, `overall` 10점 만점

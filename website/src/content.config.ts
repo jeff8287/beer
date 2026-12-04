@@ -17,6 +17,9 @@ const recipes = defineCollection({
     bottle_date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]).optional().default(''),
     // Date the last of the batch was drunk or given away.
     finished_date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]).optional().default(''),
+    // Bottles filled and their size. With bottles the recipe page shows the cost per bottle.
+    bottles: z.number().int().positive().nullish(),
+    bottle_size_ml: z.number().positive().nullish(),
     status: z.enum(['planned', 'fermenting', 'conditioning', 'ready', 'archived']),
     og: z.number().nullable(),
     fg: z.number().nullable(),
@@ -91,9 +94,12 @@ const recipes = defineCollection({
       dry_hop_days: z.number().int().positive().optional(),
     }).optional(),
     cost: z.object({
-      total_krw: z.number().nullable(),
-      breakdown: z.array(z.object({ item: z.string(), cost_krw: z.number() })),
-    }).optional(),
+      total_krw: z.number().nonnegative().nullable(),
+      breakdown: z.array(z.object({ item: z.string(), cost_krw: z.number().nonnegative() })),
+    }).refine(
+      (cost) => cost.total_krw === null || cost.breakdown.reduce((sum, entry) => sum + entry.cost_krw, 0) <= cost.total_krw,
+      { message: 'cost.breakdown adds up to more than cost.total_krw', path: ['breakdown'] },
+    ).optional(),
     gravity_readings: z.array(z.object({
       day: z.number(),
       date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]),

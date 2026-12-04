@@ -24,6 +24,7 @@ const base = import.meta.env.BASE_URL;
         <a href={`${base}ingredients/`} class="nav-link">Ingredients</a>
         <a href={`${base}inventory/`} class="nav-link">Inventory</a>
         <a href={`${base}map/`} class="nav-link">Map</a>
+        <a href={`${base}costs/`} class="nav-link">Costs</a>
         <a href={`${base}tools/`} class="nav-link">Calculators</a>
       </nav>
     </header>
@@ -72,9 +73,11 @@ const base = import.meta.env.BASE_URL;
         opacity: 0.7;
       }
       .nav-link:hover { opacity: 1; }
-      /* Phones put the links on their own line below the logo. */
+      /* Phones put the links on their own line below the logo, a little tighter so they fit on one line. */
       @media (max-width: 520px) {
+        nav { column-gap: 0.9rem; }
         .logo { flex-basis: 100%; }
+        .nav-link { font-size: 0.9rem; }
       }
       main {
         min-height: 60vh;

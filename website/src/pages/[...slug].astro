@@ -6,6 +6,7 @@ import BjcpRanges from '../components/BjcpRanges.astro';
 import TastingRecords from '../components/TastingRecords.astro';
 import { bjcpStyles } from '../data/bjcp-styles';
 import { srmToColor } from '../utils/calc';
+import { batchCost, bottleLabel, formatWon } from '../utils/cost';
 import { ingredientId } from '../utils/ingredients';
 import { loadPhoto } from '../utils/photos';
 import { batchFamilies, batchFamily, recipeStats } from '../utils/recipes';
@@ -33,6 +34,7 @@ const photos = await Promise.all(
 const { abv, ibu, srm } = recipeStats(d);
 const srmColor = srm != null ? srmToColor(srm) : null;
 const bjcp = bjcpStyles[d.style.trim()];
+const cost = batchCost(d);
 
 const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: number }) => sum + m.weight_kg, 0);
 ---
@@ -121,6 +123,32 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
         </p>
       )}
     </section>
+
+    {cost && (
+      <section class="cost">
+        <h2>Cost</h2>
+        <div class="stat-grid">
+          <div><strong>Total</strong><span>{formatWon(cost.total)}</span></div>
+          <div><strong>Per liter</strong><span>{formatWon(cost.perLiter)}</span></div>
+          {cost.perBottle !== null && <div><strong>{bottleLabel(d)}</strong><span>{formatWon(cost.perBottle)}</span></div>}
+        </div>
+        <table>
+          <thead><tr><th>Item</th><th class="num">Amount</th><th class="num">Share</th></tr></thead>
+          <tbody>
+            {cost.items.map((entry) => (
+              <tr>
+                <td>{entry.item}</td>
+                <td class="num">{formatWon(entry.krw)}</td>
+                <td class="num">{Math.round(entry.share * 100)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="cost-note">
+          Per liter uses the {d.batch_size_liters} L batch size. <a href={`${base}costs/`}>Compare costs across batches</a>
+        </p>
+      </section>
+    )}
 
     <section class="ingredients">
       <h2>Ingredients</h2>
@@ -349,6 +377,8 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
   }
   .stat-grid strong { font-size: 0.8rem; color: #888; }
   .stat-grid span { font-size: 1.2rem; font-weight: 600; }
+  .cost .num { text-align: right; }
+  .cost-note { font-size: 0.9rem; color: #555; }
   .srm-value { display: flex; align-items: center; gap: 0.4rem; }
   .srm-swatch {
     display: inline-block;

@@ -1,0 +1,162 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { batchCost, formatWon } from '../utils/cost';
+import { compareRecipes } from '../utils/recipes';
+
+const base = import.meta.env.BASE_URL;
+const recipes = (await getCollection('recipes')).sort(compareRecipes);
+
+// Oldest brew first, so the bars read as a trend. Batches without a brew date go last.
+const costed = recipes
+  .map((recipe) => ({ recipe, cost: batchCost(recipe.data) }))
+  .filter((entry): entry is { recipe: (typeof recipes)[number]; cost: NonNullable<ReturnType<typeof batchCost>> } => entry.cost !== null)
+  .sort((a, b) => (a.recipe.data.brew_date || '9999').localeCompare(b.recipe.data.brew_date || '9999'));
+const missing = recipes.filter((recipe) => batchCost(recipe.data) === null);
+const maxPerLiter = Math.max(0, ...costed.map(({ cost }) => cost.perLiter));
+
+// The same item has the same color in every batch, in the order items first appear. The part of a total
+// that no item explains is grey.
+const palette = ['#8b4513', '#d4a574', '#5a7d6a', '#7d8ca3', '#c08a4d', '#4f3b2a'];
+const restColor = '#bdb6aa';
+const itemColors = new Map<string, string>();
+for (const { cost } of costed) {
+  for (const { item } of cost.items.filter((entry) => !entry.rest)) {
+    if (!itemColors.has(item)) itemColors.set(item, palette[itemColors.size % palette.length]);
+  }
+}
+for (const { cost } of costed) {
+  for (const { item } of cost.items.filter((entry) => entry.rest)) itemColors.set(item, restColor);
+}
+function percent(share: number): string {
+  return Math.round(share * 100) + '%';
+}
+---
+
+<Base title="Costs">
+  <h1>Costs</h1>
+  <p class="subtitle">What each batch cost per liter and where the money went</p>
+
+  {missing.length > 0 && (
+    <details class="missing">
+      <summary>
+        {costed.length} {costed.length === 1 ? 'batch has' : 'batches have'} a recorded cost. {missing.length}
+        {missing.length === 1 ? ' batch without one is' : ' batches without one are'} left out.
+      </summary>
+      <ul>
+        {missing.map((recipe) => <li><a href={base + recipe.id + '/'}>{recipe.data.name}</a></li>)}
+      </ul>
+    </details>
+  )}
+
+  {costed.length === 0 ? (
+    <p class="empty">No batch has a recorded cost yet.</p>
+  ) : (
+    <Fragment>
+      <section>
+        <h2>Cost per liter</h2>
+        <p class="hint">Total cost divided by batch size, oldest batch first.</p>
+        <ul class="bars">
+          {costed.map(({ recipe, cost }) => (
+            <li class="bar-row">
+              <span class="bar-name">
+                <a href={base + recipe.id + '/'}>{recipe.data.name}</a>
+                <span>{recipe.data.brew_date || 'no brew date'}</span>
+              </span>
+              <span class="bar-track" aria-hidden="true">
+                <span class="bar-fill" style={'width:' + ((cost.perLiter / maxPerLiter) * 100).toFixed(1) + '%'}></span>
+              </span>
+              <span class="bar-value">
+                <strong>{formatWon(cost.perLiter)}/L</strong>
+                <span>
+                  {formatWon(cost.total)} · {recipe.data.batch_size_liters} L
+                  {cost.perBottle !== null && ' · ' + formatWon(cost.perBottle) + '/bottle'}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2>Where the money went</h2>
+        <ul class="legend">
+          {[...itemColors].map(([item, color]) => (
+            <li><span class="swatch" style={'background:' + color}></span>{item}</li>
+          ))}
+        </ul>
+        <ul class="shares">
+          {costed.map(({ recipe, cost }) => (
+            <li>
+              <a href={base + recipe.id + '/'}>{recipe.data.name}</a>
+              <span
+                class="share-track"
+                role="img"
+                aria-label={cost.items.map((entry) => entry.item + ' ' + percent(entry.share)).join(', ')}
+              >
+                {cost.items.map((entry) => (
+                  <span
+                    style={'width:' + (entry.share * 100).toFixed(2) + '%;background:' + itemColors.get(entry.item)}
+                    title={entry.item + ' ' + formatWon(entry.krw)}
+                  ></span>
+                ))}
+              </span>
+              <p>
+                {cost.items.map((entry) => entry.item + ' ' + formatWon(entry.krw) + ' (' + percent(entry.share) + ')').join(' · ')}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Fragment>
+  )}
+</Base>
+
+<style>
+  h1 { font-size: 2rem; color: #8b4513; }
+  .subtitle { color: #555; margin-bottom: 1.25rem; }
+  section { margin-bottom: 2.5rem; max-width: 900px; }
+  h2 {
+    font-size: 1.4rem;
+    color: #8b4513;
+    border-bottom: 1px solid #e0d5c7;
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.75rem;
+  }
+  .hint, .empty { color: #555; font-size: 0.95rem; margin-bottom: 0.75rem; }
+
+  .missing { max-width: 900px; margin-bottom: 2rem; color: #333; }
+  .missing summary { cursor: pointer; font-weight: 600; }
+  .missing ul { margin: 0.5rem 0 0; padding-left: 1.2rem; columns: 2 16rem; font-size: 0.92rem; }
+
+  .bars, .shares, .legend { list-style: none; padding: 0; margin: 0; }
+  .bar-row {
+    display: grid;
+    grid-template-columns: minmax(10rem, 16rem) 1fr 13rem;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid #eee;
+  }
+  .bar-name { display: flex; flex-direction: column; font-weight: 600; line-height: 1.35; }
+  .bar-name span, .bar-value span { font-size: 0.82rem; font-weight: 400; color: #555; }
+  .bar-track { height: 0.9rem; background: #eee5d8; border-radius: 3px; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; background: #8b4513; }
+  .bar-value { display: flex; flex-direction: column; text-align: right; line-height: 1.35; }
+  .bar-value strong { color: #1a1a1a; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; margin-bottom: 0.75rem; font-size: 0.9rem; color: #333; }
+  .legend li { display: flex; align-items: center; gap: 0.4rem; }
+  .swatch { width: 0.85rem; height: 0.85rem; border-radius: 2px; flex: none; }
+  .shares li { padding: 0.6rem 0; border-bottom: 1px solid #eee; }
+  .shares a { font-weight: 600; }
+  .share-track { display: flex; height: 1.1rem; margin: 0.35rem 0; border-radius: 3px; overflow: hidden; background: #eee5d8; }
+  .share-track span { display: block; height: 100%; }
+  .share-track span + span { border-left: 2px solid #faf9f6; }
+  .shares p { font-size: 0.88rem; color: #333; }
+
+  @media (max-width: 600px) {
+    .bar-row { grid-template-columns: 1fr auto; }
+    .bar-track { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
