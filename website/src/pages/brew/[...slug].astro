@@ -2,7 +2,7 @@
 import { getCollection } from 'astro:content';
 import BrewMeasurements from '../../components/BrewMeasurements.astro';
 import LinkPreview from '../../components/LinkPreview.astro';
-import { sgToPlato } from '../../utils/calc';
+import { calcPrimingSugar, sgToPlato } from '../../utils/calc';
 import { previewImage, previewSummary } from '../../utils/og';
 
 export async function getStaticPaths() {
@@ -43,6 +43,12 @@ const mashSalts = noSparge ? [
   { name: 'Baking soda', note: 'Sodium bicarbonate', grams: bakingSoda },
 ].filter(({ grams }) => grams > 0) : [];
 const startTemp = day.fermentation_start_temp_celsius;
+const targets = day.targets ?? d;
+const packaging = d.packaging;
+const crash = packaging?.cold_crash;
+const priming = packaging?.priming;
+const primingTemp = priming?.warmest_beer_temp_celsius ?? priming?.reference_temp_celsius;
+const primingRate = priming && primingTemp != null ? calcPrimingSugar(priming.target_co2_volumes, primingTemp, 1) : null;
 // Ion mass (mg) per gram of salt. Calcium chloride and gypsum are dihydrates.
 const waterIons = noSparge ? [
   { label: 'Cl', base: noSparge.source_water.chloride_ppm, additions: [[noSparge.calcium_chloride_dihydrate_g, 482.3], [kettleCalciumChloride, 482.3]] },
@@ -59,7 +65,7 @@ const stateKey = `brew-day:${recipe.id}`;
 const comparison = brewersFriend?.fermentation;
 const stats = [
   ['Fermenter', `${d.batch_size_liters} L`],
-  ['Target OG', gravity(d.og)],
+  [day.targets ? 'Measured OG' : 'Target OG', gravity(d.og)],
   ['IBU', d.ibu], ['SRM', brewersFriend?.srm ?? d.srm],
 ];
 ---
@@ -90,12 +96,12 @@ const stats = [
               <tr><td></td><th scope="col">OG</th><th scope="col">FG</th><th scope="col">ABV</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Target</th><td>{gravity(d.og)}</td><td>{gravity(d.fg)}</td><td>{abv(d.abv)}</td></tr>
+              <tr><th scope="row">Target</th><td>{gravity(targets.og)}</td><td>{gravity(targets.fg)}</td><td>{abv(targets.abv)}</td></tr>
               <tr><th scope="row">Brewer’s Friend</th><td>{gravity(comparison.og)}</td><td>{gravity(comparison.fg)}</td><td>{abv(comparison.abv)}</td></tr>
             </tbody>
           </table>
         ) : (
-          <p class="fermentation-goals">Target FG <strong>{gravity(d.fg)}</strong> · ABV <strong>{abv(d.abv)}</strong></p>
+          <p class="fermentation-goals">Target FG <strong>{gravity(targets.fg)}</strong> · ABV <strong>{abv(targets.abv)}</strong></p>
         )}
       </header>
 
@@ -217,21 +223,23 @@ const stats = [
             <h2 id="fermentation-title"><span class="step">04</span> Chill & Ferment</h2>
             <BrewMeasurements title="Chilled wort" context="Before pitching" readings={[
               { key: 'postboil-liters', label: 'L', target: day.postboil_volume_liters },
-              { key: 'postboil-sg', label: 'OG', target: gravity(d.og) },
-              { key: 'postboil-brix', label: '°Bx equiv.', target: brix(d.og) },
+              { key: 'postboil-sg', label: 'OG', target: gravity(targets.og) },
+              { key: 'postboil-brix', label: '°Bx equiv.', target: brix(targets.og) },
             ]} />
             <BrewMeasurements title="Transfer to fermenter" readings={[
               { key: 'fermenter-liters', label: 'L', target: `${d.batch_size_liters} L` },
+              ...(day.targets && d.og != null ? [{ key: 'fermenter-og', label: 'OG', target: gravity(targets.og), actual: gravity(d.og) }] : []),
             ]} />
             <dl class="work-list">
               <div><dt>{yeast.name}</dt><dd>{yeast.amount.replace(/(\d+)\s*팩/g, (_, count) => `${count} ${count === "1" ? "pack" : "packs"}`)}</dd></div>
               {other.map((item) => <div><dt>{item.name}</dt><dd>{item.amount}</dd></div>)}
               {startTemp != null && <div class="checkpoint"><dt>Pitch & start temp.</dt><dd>{startTemp}°C</dd></div>}
               <div class="checkpoint"><dt>{startTemp == null ? 'Fermentation temp.' : 'Raise as activity slows'}</dt><dd>{range(day.fermentation_temp_range)}°C</dd></div>
+              {d.fermentation?.room_temp_celsius != null && <div><dt>Fermentation room</dt><dd>{d.fermentation.room_temp_celsius}°C</dd></div>}
             </dl>
-            {dryHops.length > 0 && day.dry_hop_days && (
+            {dryHops.length > 0 && (packaging?.dry_hop_date || day.dry_hop_days) && (
               <div class="stage-subsection">
-                <h3>Dry hop after primary fermentation · {day.dry_hop_days} days</h3>
+                <h3>Dry hop · {packaging?.dry_hop_date ?? `${day.dry_hop_days} days after primary`}</h3>
                 <ul class="measure-list">
                   {dryHops.map((hop, index) => (
                     <li><label><input type="checkbox" data-record={`dry-hop-${index}`} /><span>{hop.name}</span><span class="hop-amount"><strong>{hop.weight_g} g</strong>{hop.ibu !== undefined && <small class="ingredient-stats">{hopIbu(hop.ibu)}</small>}</span></label></li>
@@ -240,9 +248,24 @@ const stats = [
               </div>
             )}
             <BrewMeasurements title="Final gravity" context="Stable SG before packaging" readings={[
-              { key: 'final-sg', label: 'FG', target: gravity(d.fg) },
+              { key: 'final-sg', label: 'FG', target: gravity(targets.fg), actual: d.fg == null ? null : gravity(d.fg) },
             ]} />
           </section>
+          {packaging && (
+            <section aria-labelledby="packaging-title">
+              <h2 id="packaging-title"><span class="step">05</span> Cold Crash &amp; Bottle</h2>
+              {crash && <BrewMeasurements title="Cold crash" context={crash.planned_start_date} readings={[
+                { key: 'cold-crash-days', label: 'Days', target: crash.duration_days ?? '—' },
+                { key: 'cold-crash-temp', label: '°C', target: '—', actual: crash.temp_celsius },
+              ]} />}
+              {priming && <BrewMeasurements title="Table sugar" context={packaging.planned_bottle_date} readings={[
+                { key: 'priming-beer-temp', label: 'Warmest beer °C', target: '—', actual: priming.warmest_beer_temp_celsius },
+                { key: 'bottled-liters', label: 'Bottled L', target: '—', actual: priming.bottled_liters },
+                { key: 'priming-sugar', label: 'Sugar g', target: '—', actual: priming.sugar_g },
+              ]} />}
+              {priming && <p>{priming.target_co2_volumes.toFixed(1)} vol CO₂{primingRate != null && ` · est. ${primingRate.toFixed(1)} g/L at ${primingTemp}°C`}</p>}
+            </section>
+          )}
         </div>
       </div>
     </main>

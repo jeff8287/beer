@@ -98,6 +98,11 @@ export function calcCarbs(og: number | null, fg: number | null): number | null {
   return Math.round((realExtract - 0.1) * fg * 3.55 * 10) / 10;
 }
 
+export function residualCarbonation(tempCelsius: number): number {
+  const tempFahrenheit = tempCelsius * 1.8 + 32;
+  return 3.0378 - 0.050062 * tempFahrenheit + 0.00026555 * tempFahrenheit ** 2;
+}
+
 /** 프라이밍 슈가 계산 (g) — 목표 CO2 볼륨, 맥주 온도(°C), 맥주 볼륨(L) */
 export function calcPrimingSugar(
   co2Vols: number,
@@ -105,14 +110,12 @@ export function calcPrimingSugar(
   beerLiters: number,
   sugarType: 'table' | 'corn' | 'dme' = 'table',
 ): number {
-  // 맥주에 이미 녹아있는 CO2 (Henry's law 근사)
-  const residualCO2 = 3.0378 - 0.050062 * tempCelsius + 0.00026555 * tempCelsius * tempCelsius;
-  const neededCO2 = co2Vols - residualCO2;
+  const neededCO2 = co2Vols - residualCarbonation(tempCelsius);
   if (neededCO2 <= 0) return 0;
 
-  // CO2 1볼륨 = 맥주 1L당 설탕 약 4g (table sugar 기준)
+  // CO₂ 1볼륨을 높이는 데 필요한 발효당의 질량 (g/L)
   const factors: Record<string, number> = {
-    table: 4.0,   // sucrose
+    table: 3.82,  // sucrose
     corn: 4.35,   // dextrose (glucose)
     dme: 5.33,    // dry malt extract
   };

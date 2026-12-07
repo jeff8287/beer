@@ -7,6 +7,8 @@ const tastingScore = (max: number) => z.object({
   notes: z.string().optional().default(''),
 });
 
+const recipeDate = z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]);
+
 const recipes = defineCollection({
   loader: glob({ pattern: '**/*.md', base: '../recipes' }),
   schema: z.object({
@@ -28,7 +30,24 @@ const recipes = defineCollection({
     srm: z.number().nullable(),
     fermentation: z.object({
       temp_celsius: z.number().nullable(),
+      room_temp_celsius: z.number().optional(),
       duration_days: z.number().nullable(),
+    }).optional(),
+    packaging: z.object({
+      dry_hop_date: recipeDate.optional(),
+      cold_crash: z.object({
+        planned_start_date: recipeDate.optional(),
+        duration_days: z.number().int().positive().optional(),
+        temp_celsius: z.number().nullish(),
+      }).optional(),
+      planned_bottle_date: recipeDate.optional(),
+      priming: z.object({
+        target_co2_volumes: z.number().positive(),
+        reference_temp_celsius: z.number().optional(),
+        warmest_beer_temp_celsius: z.number().nullish(),
+        bottled_liters: z.number().positive().nullish(),
+        sugar_g: z.number().nonnegative().nullish(),
+      }).optional(),
     }).optional(),
     ingredients: z.object({
       malts: z.array(z.object({
@@ -60,6 +79,7 @@ const recipes = defineCollection({
       preboil_volume_liters: z.number().nullable(),
     }).optional(),
     brew_day: z.object({
+      targets: z.object({ og: z.number(), fg: z.number(), abv: z.number() }).optional(),
       brewers_friend: z.object({
         srm: z.number().nonnegative(),
         fermentation: z.object({ og: z.number(), fg: z.number(), abv: z.number() }).optional(),

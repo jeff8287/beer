@@ -35,7 +35,7 @@ import Base from '../layouts/Base.astro';
       <p class="desc">Calculate priming sugar needed for bottle conditioning.</p>
       <div class="form">
         <label>Target CO₂ (volumes)<input type="number" id="p-co2" value="2.4" step="0.1" /></label>
-        <label>Beer Temp (°C)<input type="number" id="p-temp" value="20" step="1" /></label>
+        <label>Warmest Beer Temp (°C)<input type="number" id="p-temp" value="20" step="0.1" /></label>
         <label>Beer Volume (L)<input type="number" id="p-vol" value="19" step="0.5" /></label>
         <label>Sugar Type
           <select id="p-type">
@@ -72,6 +72,8 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script>
+  import { calcPrimingSugar, residualCarbonation } from '../utils/calc';
+
   function $(id: string) { return document.getElementById(id) as HTMLInputElement; }
   function val(id: string) { return parseFloat($(id).value) || 0; }
 
@@ -86,11 +88,10 @@ import Base from '../layouts/Base.astro';
     $('sp-result').innerHTML = `Sparge water: <strong>${spargeNeeded.toFixed(1)}L</strong><br><span class="sub">Grain absorption: ${grainAbsorption.toFixed(1)}L · First runnings: ${firstRunnings.toFixed(1)}L</span>`;
 
     const temp = val('p-temp');
-    const residualCO2 = 3.0378 - 0.050062 * temp + 0.00026555 * temp * temp;
+    const residualCO2 = residualCarbonation(temp);
     const neededCO2 = Math.max(0, val('p-co2') - residualCO2);
-    const factors: Record<string, number> = { table: 4.0, corn: 4.35, dme: 5.33 };
-    const sugarType = ($('p-type') as HTMLSelectElement).value;
-    const sugar = neededCO2 * val('p-vol') * factors[sugarType];
+    const sugarType = ($('p-type') as HTMLSelectElement).value as 'table' | 'corn' | 'dme';
+    const sugar = calcPrimingSugar(val('p-co2'), temp, val('p-vol'), sugarType);
     $('p-result').innerHTML = `Priming sugar: <strong>${sugar.toFixed(1)}g</strong><br><span class="sub">Residual CO₂: ${residualCO2.toFixed(2)} vols · Needed: ${neededCO2.toFixed(2)} vols</span>`;
 
     const og = val('a-og');

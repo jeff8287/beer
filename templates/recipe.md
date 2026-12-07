@@ -18,6 +18,21 @@ srm: null
 fermentation:
   temp_celsius: null
   duration_days: null
+  # room_temp_celsius: 22.8
+
+# packaging:
+#   dry_hop_date: ""
+#   cold_crash:
+#     planned_start_date: ""
+#     duration_days: 3
+#     temp_celsius: null
+#   planned_bottle_date: ""
+#   priming:
+#     target_co2_volumes: 2.5
+#     reference_temp_celsius: 22.8
+#     warmest_beer_temp_celsius: null
+#     bottled_liters: null
+#     sugar_g: null
 
 ingredients:
   malts: []

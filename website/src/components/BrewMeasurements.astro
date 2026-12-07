@@ -2,7 +2,7 @@
 interface Props {
   title: string;
   context?: string;
-  readings: { key: string; label: string; target: string | number | null }[];
+  readings: { key: string; label: string; target: string | number | null; actual?: string | number | null }[];
 }
 
 const { title, context, readings } = Astro.props;
@@ -11,11 +11,11 @@ const { title, context, readings } = Astro.props;
 <div class="brew-measurements">
   <h3>{title}{context && <small>{context}</small>}</h3>
   <div class:list={['measure-fields', { single: readings.length === 1 }]}>
-    {readings.map(({ key, label, target }) => (
+    {readings.map(({ key, label, target, actual }) => (
       <label>
         <span>{label}</span>
         <strong>{target}</strong>
-        <input type="text" inputmode="decimal" placeholder="Actual" aria-label={`${title} ${label} actual`} data-record={key} />
+        <input type="text" inputmode="decimal" placeholder="Actual" aria-label={`${title} ${label} actual`} data-record={key} value={actual ?? undefined} />
       </label>
     ))}
   </div>

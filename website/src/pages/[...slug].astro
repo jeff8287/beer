@@ -5,7 +5,7 @@ import Base from '../layouts/Base.astro';
 import BjcpRanges from '../components/BjcpRanges.astro';
 import TastingRecords from '../components/TastingRecords.astro';
 import { bjcpStyles } from '../data/bjcp-styles';
-import { srmToColor } from '../utils/calc';
+import { calcPrimingSugar, srmToColor } from '../utils/calc';
 import { batchCost, bottleLabel, formatWon } from '../utils/cost';
 import { ingredientId } from '../utils/ingredients';
 import { previewImage, previewSummary } from '../utils/og';
@@ -37,6 +37,17 @@ const srmColor = srm != null ? srmToColor(srm) : null;
 const bjcp = bjcpStyles[d.style.trim()];
 const cost = batchCost(d);
 const preview = await previewImage(d);
+const formatGravity = (sg: number) => sg.toLocaleString('en-US', {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 15,
+});
+const packaging = d.packaging;
+const priming = packaging?.priming;
+const primingTemp = priming?.warmest_beer_temp_celsius ?? priming?.reference_temp_celsius;
+const primingRate = priming && primingTemp != null ? calcPrimingSugar(priming.target_co2_volumes, primingTemp, 1) : null;
+const primingTotal = priming && primingTemp != null && priming.bottled_liters != null
+  ? calcPrimingSugar(priming.target_co2_volumes, primingTemp, priming.bottled_liters)
+  : null;
 
 const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: number }) => sum + m.weight_kg, 0);
 ---
@@ -99,7 +110,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
     <section class="stats">
       <h2>Stats</h2>
       <div class="stat-grid">
-        {d.og && <div><strong>OG</strong><span>{d.og}</span></div>}
+        {d.og && <div><strong>OG</strong><span>{formatGravity(d.og)}</span></div>}
         {d.fg && <div><strong>FG</strong><span>{d.fg}</span></div>}
         {abv != null && <div><strong>ABV</strong><span>{abv}%</span></div>}
         {ibu != null && <div><strong>IBU</strong><span>{ibu}</span></div>}
@@ -117,10 +128,11 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
 
       {d.brew_date && <p><strong>Brew Date:</strong> {d.brew_date}</p>}
       {d.bottle_date && <p><strong>Bottle Date:</strong> {d.bottle_date}</p>}
-      {d.fermentation && (
+      {d.fermentation && (d.fermentation.temp_celsius != null || d.fermentation.room_temp_celsius != null || d.fermentation.duration_days != null) && (
         <p>
           <strong>Fermentation:</strong>
           {d.fermentation.temp_celsius && ` ${d.fermentation.temp_celsius}°C`}
+          {d.fermentation.room_temp_celsius != null && ` Room ${d.fermentation.room_temp_celsius}°C`}
           {d.fermentation.duration_days && ` / ${d.fermentation.duration_days} days`}
         </p>
       )}
@@ -215,6 +227,32 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       </section>
     )}
 
+    {packaging && (
+      <section class="process">
+        <h2>Conditioning &amp; Packaging</h2>
+        <dl>
+          {packaging.dry_hop_date && <><dt>Planned dry hop</dt><dd>{packaging.dry_hop_date}</dd></>}
+          {packaging.cold_crash && <>
+            <dt>Planned cold crash</dt>
+            <dd>{packaging.cold_crash.planned_start_date ?? '—'} · {packaging.cold_crash.duration_days ?? '—'} days</dd>
+            <dt>Cold crash temperature</dt>
+            <dd>{packaging.cold_crash.temp_celsius == null ? '—' : `${packaging.cold_crash.temp_celsius}°C`}</dd>
+          </>}
+          {packaging.planned_bottle_date && <><dt>Planned bottling</dt><dd>{packaging.planned_bottle_date} · stable FG</dd></>}
+          {priming && <>
+            <dt>Priming target</dt>
+            <dd>{priming.target_co2_volumes.toFixed(1)} vol CO₂ · table sugar</dd>
+            <dt>Warmest beer temperature</dt>
+            <dd>{priming.warmest_beer_temp_celsius == null ? '—' : `${priming.warmest_beer_temp_celsius}°C`}</dd>
+            {primingRate != null && <><dt>Estimated sugar rate</dt><dd>{primingRate.toFixed(1)} g/L at {primingTemp}°C</dd></>}
+            <dt>Bottled volume</dt><dd>{priming.bottled_liters == null ? '—' : `${priming.bottled_liters} L`}</dd>
+            {primingTotal != null && <><dt>Estimated sugar</dt><dd>{primingTotal} g</dd></>}
+            <dt>Sugar added</dt><dd>{priming.sugar_g == null ? '—' : `${priming.sugar_g} g`}</dd>
+          </>}
+        </dl>
+      </section>
+    )}
+
     {d.gravity_readings && d.gravity_readings.length > 0 && (
       <section>
         <h2>Gravity Readings</h2>
@@ -225,7 +263,7 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
               <tr>
                 <td>{r.day === 0 ? '0' : `+${r.day}`}</td>
                 <td>{r.date}</td>
-                <td>{r.sg}</td>
+                <td>{formatGravity(r.sg)}</td>
                 <td class="note">{r.note ?? ''}</td>
               </tr>
             ))}
