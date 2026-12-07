@@ -67,14 +67,15 @@ const flatten = (rows: FilterRow[]): FilterRow[] => rows.flatMap((row) => [row, 
 const filterRows = flatten(filterTree);
 
 const features = [
-  { id: 'srm', label: 'Color', unit: 'SRM', hint: 'Beer color, from pale straw to black', digits: 0, estimatedBy: ['srm'] },
-  { id: 'ibu', label: 'Bitterness', unit: 'IBU', hint: 'Bitterness from hops boiled in the wort', digits: 0, estimatedBy: ['ibu'] },
   { id: 'abv', label: 'Strength', unit: '% ABV', hint: 'Alcohol by volume', digits: 1, estimatedBy: ['abv'] },
+  { id: 'ibu', label: 'Bitterness', unit: 'IBU', hint: 'Bitterness from hops boiled in the wort', digits: 0, estimatedBy: ['ibu'] },
+  { id: 'srm', label: 'Color', unit: 'SRM', hint: 'Beer color, from pale straw to black', digits: 0, estimatedBy: ['srm'] },
   { id: 'fg', label: 'Final gravity', unit: 'SG', hint: 'Sugar left after fermentation. Higher tastes sweeter and fuller.', digits: 3, estimatedBy: ['fg'] },
   { id: 'hops', label: 'Hop aroma', unit: 'g/L', hint: 'Hops added in the last 20 minutes of the boil, in the whirlpool or as dry hops, per liter', digits: 1, estimatedBy: ['hops'] },
   { id: 'specialty', label: 'Specialty malt', unit: '%', hint: 'Share of the grist at 20 °L or darker: crystal and roasted malts and dark sugars', digits: 0, estimatedBy: ['malts'] },
 ];
-const defaultFeatures = ['srm', 'ibu'];
+// The flavor view opens as a cube with strength across, bitterness up and color in depth.
+const defaultFeatures = ['abv', 'ibu', 'srm'];
 
 function rounded(value: number | null, digits: number): number | null {
   return value == null ? null : Number(value.toFixed(digits));
