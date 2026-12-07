@@ -139,24 +139,25 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
 ---
 
 <Base title="Brew Map" description="Every batch on a map by style, similarity, flavor and brewing timeline">
-  <h1>Brew Map</h1>
-  <p class="map-intro">
-    Four maps of every batch. Style nests batches in style families that open up as you zoom in. Similarity pulls
-    together batches that share malts, hops, yeast and numbers. Flavor plots them on up to three taste axes, and
-    Timeline shows when each was brewed, released and finished. Where a recipe left a value blank, the map uses an
-    estimate, marked ≈ or drawn dashed.
-  </p>
+  <h1 class="visually-hidden">Brew map</h1>
 
   <div class="brew-map" data-brew-map>
     <div class="map-main">
+      <p class="view-intro" data-for-view="style">
+        Batches nested in style families that open up as you zoom in. Values a recipe left blank are estimated and
+        marked ≈.
+      </p>
+      <p class="view-intro" data-for-view="similarity" hidden>
+        Batches that share malts, hops, yeast and numbers pull together. Values a recipe left blank are estimated and
+        marked ≈.
+      </p>
+      <p class="view-intro" data-for-view="flavor" hidden>
+        Batches on up to three taste axes. A dashed ring marks a batch placed by an estimated value.
+      </p>
+      <p class="view-intro" data-for-view="timeline" hidden>
+        When each batch was brewed, released and finished. Dashed bars are estimated dates.
+      </p>
       <div class="map-toolbar">
-        <fieldset class="map-segment">
-          <legend class="visually-hidden">Map</legend>
-          <label><input type="radio" name="map-view" value="style" checked /><span>Style</span></label>
-          <label><input type="radio" name="map-view" value="similarity" /><span>Similarity</span></label>
-          <label><input type="radio" name="map-view" value="flavor" /><span>Flavor</span></label>
-          <label><input type="radio" name="map-view" value="timeline" /><span>Timeline</span></label>
-        </fieldset>
         <label class="map-search">
           <span class="visually-hidden">Search batches</span>
           <input id="map-search" type="search" placeholder="Search name, style, hop, malt, yeast (/)" autocomplete="off" />
@@ -304,21 +305,26 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
 
 <script>
   import { startBrewMap } from '../scripts/brew-map';
+  import { mainViews } from '../data/views';
 
   const root = document.querySelector<HTMLElement>('[data-brew-map]');
   if (root) startBrewMap(root);
+
+  // The header's view tabs switch the map through the address hash. Mark the open view and name it in the title.
+  function markView() {
+    const id = window.location.hash.slice(1);
+    const view = mainViews.find((candidate) => candidate.id === id && candidate.path.startsWith('map/')) ?? mainViews[1];
+    document.querySelectorAll<HTMLAnchorElement>('[data-view-tabs] a').forEach((tab) => {
+      if (tab.dataset.view === view.id) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    });
+    document.title = view.label + ' map | BCD Project';
+  }
+  markView();
+  window.addEventListener('hashchange', markView);
 </script>
 
 <style is:global>
-  .map-intro { color: #444; max-width: 50rem; margin: 0.25rem 0 1rem; }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
   .brew-map {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 17rem;
@@ -348,18 +354,6 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
     color: #1a1a1a;
   }
   .map-match-count { color: #444; min-width: 5rem; }
-  .map-segment {
-    display: inline-flex;
-    border: 1px solid #cdbfae;
-    border-radius: 6px;
-    overflow: hidden;
-  }
-  .map-segment label { cursor: pointer; }
-  .map-segment input { position: absolute; opacity: 0; pointer-events: none; }
-  .map-segment span { display: block; padding: 0.35rem 0.75rem; color: #5a3a1e; font-weight: 600; }
-  .map-segment label + label span { border-left: 1px solid #e0d5c7; }
-  .map-segment input:checked + span { background: #8b4513; color: #fff; }
-  .map-segment input:focus-visible + span { outline: 2px solid #1f6feb; outline-offset: -2px; }
   .map-option { display: inline-flex; align-items: center; gap: 0.35rem; color: #333; }
   .map-option[hidden] { display: none; }
   .map-option select { font: inherit; padding: 0.25rem; border: 1px solid #cdbfae; border-radius: 4px; background: #fff; }

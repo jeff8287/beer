@@ -5,6 +5,7 @@ import { formatFeature, svgElement, type FeatureDef, type MapData, type MapNode,
 import { createTimeline } from './brew-map-timeline';
 
 type MapView = 'style' | 'similarity' | 'flavor' | 'timeline';
+const MAP_VIEWS: MapView[] = ['style', 'similarity', 'flavor', 'timeline'];
 type ColorMode = 'style' | 'srm' | 'status';
 type Point = { x: number; y: number };
 // Screen position = world position × k + (x, y).
@@ -79,6 +80,12 @@ function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
+// The open map comes from the address hash, such as /map/#flavor. Without one it is the Style map.
+function viewFromHash(): MapView {
+  const name = window.location.hash.slice(1) as MapView;
+  return MAP_VIEWS.includes(name) ? name : 'style';
+}
+
 export function startBrewMap(root: HTMLElement): void {
   const data: MapData = JSON.parse(root.querySelector('#brew-map-data')!.textContent!);
   const stage = root.querySelector<HTMLElement>('.map-stage')!;
@@ -108,7 +115,7 @@ export function startBrewMap(root: HTMLElement): void {
   const flavor = createFlavor(flavorLayer, reducedMotion);
   const timeline = createTimeline(svg.querySelector<SVGGElement>('.map-timeline')!);
 
-  let mode: MapView = 'style';
+  let mode: MapView = viewFromHash();
   // Flavor features on the axes, in x, y, z order.
   let chosen: FeatureDef[] = data.defaultFeatures.map((id) => featureById.get(id)!);
   let colorMode: ColorMode = 'style';
@@ -930,11 +937,11 @@ export function startBrewMap(root: HTMLElement): void {
     if (matches.length === 1) select(matches[0]);
   });
 
-  root.querySelectorAll<HTMLInputElement>('input[name="map-view"]').forEach((radio) => {
-    radio.addEventListener('change', () => {
-      mode = radio.value as MapView;
-      applyView();
-    });
+  window.addEventListener('hashchange', () => {
+    const next = viewFromHash();
+    if (next === mode) return;
+    mode = next;
+    applyView();
   });
   for (const box of featureBoxes) {
     box.addEventListener('change', () => {

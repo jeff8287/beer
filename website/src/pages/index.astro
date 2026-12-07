@@ -9,8 +9,8 @@ const sorted = recipes.sort(compareRecipes);
 ---
 
 <Base title="Brew Log">
-  <h1>BCD Project</h1>
-  <p class="subtitle">Homebrew Brewing Log</p>
+  <h1 class="visually-hidden">Batches</h1>
+  <p class="view-intro">Every batch as a card, planned batches first and then the newest brew.</p>
 
   <div class="grid">
     {sorted.map((recipe, index) => (
@@ -39,14 +39,6 @@ const sorted = recipes.sort(compareRecipes);
 </Base>
 
 <style>
-  h1 {
-    font-size: 2rem;
-    color: #8b4513;
-  }
-  .subtitle {
-    color: #888;
-    margin-bottom: 2rem;
-  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
