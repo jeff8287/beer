@@ -62,6 +62,24 @@ const waterIons = noSparge ? [
   return { label, expression: terms.length ? `${base}${expression} = ` : '', total: total.toFixed(1) };
 }) : [];
 const stateKey = `brew-day:${recipe.id}`;
+// What the brew log keeps unchanged when it turns the measurements into frontmatter.
+const sheetData = {
+  stateKey,
+  recipe: {
+    brewDate: d.brew_date || null,
+    bottleDate: d.bottle_date || null,
+    status: d.status,
+    og: d.og,
+    fg: d.fg,
+    abv: d.abv,
+    targets: day.targets ?? null,
+    bottles: d.bottles ?? null,
+    bottleSizeMl: d.bottle_size_ml ?? null,
+    fermentation: d.fermentation ?? null,
+    packaging: packaging ?? null,
+    gravityReadings: d.gravity_readings,
+  },
+};
 const comparison = brewersFriend?.fermentation;
 const stats = [
   ['Fermenter', `${d.batch_size_liters} L`],
@@ -87,6 +105,10 @@ const stats = [
       <header class="heading">
         <p class="sheet-label">Brew Day Sheet</p>
         <h1>{d.name}</h1>
+        <label class="brew-date">
+          <span>Brew date</span>
+          <input type="date" data-record="brew-date" value={d.brew_date || undefined} />
+        </label>
         <dl class="batch-stats">
           {stats.map(([label, value]) => value != null && <div><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
@@ -110,6 +132,7 @@ const stats = [
         <a href="#mash-title">Mash</a>
         <a href="#boil-title">Hops</a>
         <a href="#fermentation-title">Ferment</a>
+        <a href="#log-title">Log</a>
       </nav>
 
       <div class="sheet-grid">
@@ -168,8 +191,10 @@ const stats = [
             <dl class="work-list">
               <div><dt>Mash</dt><dd>{mashTemp}°C · {process.mash_duration_min} min{day.mash_check_min && <><br /><small>{day.mash_check_min} min · check conversion</small></>}</dd></div>
             </dl>
-            <BrewMeasurements title="Mash pH" context="10–15 min · cooled sample" readings={[
+            <BrewMeasurements title="Mash" context="10–15 min · cooled sample" readings={[
+              { key: 'mash-temp', label: '°C', target: mashTemp },
               { key: 'mash-ph', label: 'pH', target: range(day.mash_ph_range) },
+              { key: 'mash-sg', label: 'SG', target: '—' },
             ]} />
             {(noSparge?.low_ph_baking_soda_step_g || mashOut || (!noSparge && process.sparge_water_liters)) && (
               <dl class="work-list">
@@ -229,14 +254,17 @@ const stats = [
             <BrewMeasurements title="Transfer to fermenter" readings={[
               { key: 'fermenter-liters', label: 'L', target: `${d.batch_size_liters} L` },
               ...(day.targets && d.og != null ? [{ key: 'fermenter-og', label: 'OG', target: gravity(targets.og), actual: gravity(d.og) }] : []),
+              { key: 'pitch-temp', label: 'Pitch °C', target: startTemp ?? range(day.fermentation_temp_range) },
             ]} />
             <dl class="work-list">
               <div><dt>{yeast.name}</dt><dd>{yeast.amount.replace(/(\d+)\s*팩/g, (_, count) => `${count} ${count === "1" ? "pack" : "packs"}`)}</dd></div>
               {other.map((item) => <div><dt>{item.name}</dt><dd>{item.amount}</dd></div>)}
               {startTemp != null && <div class="checkpoint"><dt>Pitch & start temp.</dt><dd>{startTemp}°C</dd></div>}
               <div class="checkpoint"><dt>{startTemp == null ? 'Fermentation temp.' : 'Raise as activity slows'}</dt><dd>{range(day.fermentation_temp_range)}°C</dd></div>
-              {d.fermentation?.room_temp_celsius != null && <div><dt>Fermentation room</dt><dd>{d.fermentation.room_temp_celsius}°C</dd></div>}
             </dl>
+            <BrewMeasurements title="Fermentation room" readings={[
+              { key: 'room-temp', label: '°C', target: '—', actual: d.fermentation?.room_temp_celsius },
+            ]} />
             {dryHops.length > 0 && (packaging?.dry_hop_date || day.dry_hop_days) && (
               <div class="stage-subsection">
                 <h3>Dry hop · {packaging?.dry_hop_date ?? `${day.dry_hop_days} days after primary`}</h3>
@@ -251,40 +279,50 @@ const stats = [
               { key: 'final-sg', label: 'FG', target: gravity(targets.fg), actual: d.fg == null ? null : gravity(d.fg) },
             ]} />
           </section>
-          {packaging && (
-            <section aria-labelledby="packaging-title">
-              <h2 id="packaging-title"><span class="step">05</span> Cold Crash &amp; Bottle</h2>
-              {crash && <BrewMeasurements title="Cold crash" context={crash.planned_start_date} readings={[
-                { key: 'cold-crash-days', label: 'Days', target: crash.duration_days ?? '—' },
-                { key: 'cold-crash-temp', label: '°C', target: '—', actual: crash.temp_celsius },
-              ]} />}
-              {priming && <BrewMeasurements title="Table sugar" context={packaging.planned_bottle_date} readings={[
-                { key: 'priming-beer-temp', label: 'Warmest beer °C', target: '—', actual: priming.warmest_beer_temp_celsius },
-                { key: 'bottled-liters', label: 'Bottled L', target: '—', actual: priming.bottled_liters },
-                { key: 'priming-sugar', label: 'Sugar g', target: '—', actual: priming.sugar_g },
-              ]} />}
-              {priming && <p>{priming.target_co2_volumes.toFixed(1)} vol CO₂{primingRate != null && ` · est. ${primingRate.toFixed(1)} g/L at ${primingTemp}°C`}</p>}
-            </section>
-          )}
+          <section aria-labelledby="packaging-title">
+            <h2 id="packaging-title"><span class="step">05</span> {crash ? 'Cold Crash & Bottle' : 'Bottle'}</h2>
+            {crash && <BrewMeasurements title="Cold crash" context={crash.planned_start_date} readings={[
+              { key: 'cold-crash-days', label: 'Days', target: crash.duration_days ?? '—' },
+              { key: 'cold-crash-temp', label: '°C', target: '—', actual: crash.temp_celsius },
+            ]} />}
+            <div class="brew-measurements">
+              <h3>Bottling{packaging?.planned_bottle_date && <small>Planned {packaging.planned_bottle_date}</small>}</h3>
+              <div class="measure-fields">
+                <label class="wide"><span>Date</span><input type="date" data-record="bottle-date" value={d.bottle_date || undefined} aria-label="Bottling date" /></label>
+                <label><span>Bottles</span><input type="text" inputmode="numeric" placeholder="Count" data-record="bottle-count" value={d.bottles ?? undefined} aria-label="Bottles filled" /></label>
+                <label><span>Size mL</span><input type="text" inputmode="decimal" placeholder="mL" data-record="bottle-ml" value={d.bottle_size_ml ?? undefined} aria-label="Bottle size in mL" /></label>
+              </div>
+            </div>
+            {priming && <BrewMeasurements title="Table sugar" readings={[
+              { key: 'priming-beer-temp', label: 'Warmest beer °C', target: '—', actual: priming.warmest_beer_temp_celsius },
+              { key: 'bottled-liters', label: 'Bottled L', target: '—', actual: priming.bottled_liters },
+              { key: 'priming-sugar', label: 'Sugar g', target: '—', actual: priming.sugar_g },
+            ]} />}
+            {priming && <p>{priming.target_co2_volumes.toFixed(1)} vol CO₂{primingRate != null && ` · est. ${primingRate.toFixed(1)} g/L at ${primingTemp}°C`}</p>}
+          </section>
         </div>
       </div>
+
+      <section class="brew-log" aria-labelledby="log-title">
+        <h2 id="log-title"><span class="step">06</span> Gravity Log &amp; Recipe YAML</h2>
+        <p class="log-hint">Add a reading each time you check gravity during fermentation. Everything you enter stays on this phone.</p>
+        <ol class="log-rows" data-log-rows></ol>
+        <button type="button" id="add-reading" class="sheet-button">Add reading</button>
+        <div class="yaml-head">
+          <h3>Recipe frontmatter</h3>
+          <button type="button" id="copy-yaml" class="sheet-button">Copy YAML</button>
+        </div>
+        <p class="log-hint">Paste over the same keys in <code>recipes/{recipe.id}.md</code>. The YAML already includes the readings in the recipe.</p>
+        <pre class="yaml-output"><code id="recipe-yaml"></code></pre>
+        <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+      </section>
     </main>
 
-    <script define:vars={{ stateKey }}>
-      const fields = [...document.querySelectorAll('[data-record]')];
-      let savedFields = {};
-      try { savedFields = JSON.parse(localStorage.getItem(stateKey) ?? 'null')?.fields ?? {}; } catch { /* browser storage is optional */ }
+    <script type="application/json" id="brew-sheet-data" set:html={JSON.stringify(sheetData).replace(/</g, '\\u003c')}></script>
+    <script>
+      import { startBrewSheet } from '../../scripts/brew-sheet';
 
-      for (const field of fields) {
-        const value = savedFields[field.dataset.record];
-        if (field.type === 'checkbox') field.checked = value === true;
-        else if (typeof value === 'string') field.value = value;
-        field.addEventListener('input', () => {
-          savedFields[field.dataset.record] = field.type === 'checkbox' ? field.checked : field.value;
-          try { localStorage.setItem(stateKey, JSON.stringify({ fields: savedFields })); } catch { /* keep this page usable */ }
-        });
-      }
-      document.querySelector('#print-sheet').addEventListener('click', () => window.print());
+      startBrewSheet();
     </script>
   </body>
 </html>
@@ -325,6 +363,8 @@ const stats = [
   .heading { display: grid; gap: .85rem; padding: clamp(.9rem, 2vw, 1.4rem); background: var(--surface); border-top: 4px solid var(--accent); }
   .sheet-label { color: var(--accent); font-size: .85rem; font-weight: 750; }
   h1 { font: 700 clamp(1.6rem, 4vw, 2.6rem)/1.12 Inter, "Helvetica Neue", Arial, sans-serif; text-wrap: balance; }
+  .brew-date { display: flex; align-items: center; gap: .6rem; font-size: .88rem; font-weight: 650; }
+  .brew-date input { height: 37px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); padding: 0 .4rem; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
   .batch-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--signal); border: 1px solid var(--line); }
   .batch-stats div { padding: .45rem clamp(.4rem, 2vw, .9rem); }
   .batch-stats div + div { border-left: 1px solid var(--line); }
@@ -335,7 +375,7 @@ const stats = [
   .fermentation-stats th[scope="row"] { text-align: left; font-weight: 650; }
   .fermentation-stats thead, .fermentation-stats tbody tr + tr, .fermentation-goals { color: var(--muted); }
 
-  .stage-nav { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: .75rem 0; background: var(--surface); border: 1px solid var(--line); }
+  .stage-nav { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: .75rem 0; background: var(--surface); border: 1px solid var(--line); }
   .stage-nav a { min-height: 44px; display: grid; place-items: center; text-decoration: none; font-size: .88rem; font-weight: 700; }
   .stage-nav a + a { border-left: 1px solid var(--line); }
   .stage-nav a:hover { background: var(--signal); }
@@ -388,6 +428,24 @@ const stats = [
   .measure-fields.single { grid-template-columns: minmax(0, 1fr); margin-top: .3rem; }
   .measure-fields.single label { grid-template-columns: auto minmax(0, 6rem); align-items: center; justify-content: space-between; }
   .measure-fields.single label span { display: none; }
+  .measure-fields label.wide { grid-column: span 1; }
+
+  .brew-log { margin-top: .85rem; }
+  .log-hint { margin-block: .45rem; color: var(--muted); font-size: .86rem; }
+  .log-hint code { font-size: .82rem; overflow-wrap: anywhere; }
+  .log-rows { list-style: none; padding: 0; margin: .3rem 0 .55rem; }
+  .log-row { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 6.5rem) auto; grid-template-areas: "date sg remove" "note note note"; gap: .35rem .6rem; align-items: end; padding: .55rem 0; border-top: 1px solid var(--line); }
+  .log-row label { display: grid; gap: .15rem; min-width: 0; }
+  .log-row label span { color: var(--muted); font-size: .75rem; }
+  .log-row input { min-width: 0; width: 100%; height: 37px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); padding: 0 .4rem; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+  .log-date { grid-area: date; }
+  .log-sg { grid-area: sg; }
+  .log-note { grid-area: note; }
+  .log-remove { grid-area: remove; justify-self: end; min-height: 37px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--accent-ink); font: inherit; font-size: .85rem; }
+  .sheet-button { min-height: 42px; padding: .4rem 1rem; border: 1px solid var(--accent); border-radius: 4px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
+  .yaml-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: 1rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+  .yaml-output { margin: .3rem 0 0; padding: .7rem; max-height: 28rem; overflow: auto; background: var(--paper); border: 1px solid var(--line); font: .8rem/1.45 "IBM Plex Mono", Menlo, monospace; white-space: pre; }
+  .copy-status { min-height: 1.3rem; margin-top: .35rem; color: var(--accent-ink); font-size: .85rem; font-weight: 650; }
 
   @media screen and (max-width: 740px) {
     main { padding-bottom: 1.5rem; }
@@ -405,6 +463,7 @@ const stats = [
     body { font-size: 10pt; line-height: 1.28; }
     main { width: 100%; padding: 0; }
     nav { display: none !important; }
+    .brew-log, .brew-date { display: none; }
     .heading { gap: 1.5mm; padding: 2mm 0 0; border-top-width: 2pt; }
     h1 { font-size: 17pt; }
     .batch-stats div { padding-block: .65mm; }

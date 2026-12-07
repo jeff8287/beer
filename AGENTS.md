@@ -51,6 +51,7 @@ YAML frontmatter 필수 필드:
 - `cost`: `{ total_krw, breakdown: [{ item, cost_krw }] }` (optional)
   - 항목 합이 `total_krw`보다 크면 빌드가 실패함. 상세 페이지와 Costs 페이지(`/costs/`)에 리터당 비용이 나옴
 - `bottles`, `bottle_size_ml`: 병입한 병 수와 병 용량(mL) (optional). `bottles`가 있으면 병당 비용도 표시
+- 양조 작업표(`/brew/<레시피>/`)에서 폰으로 입력한 실측값과 발효 중 비중 기록은 그 폰의 브라우저에 저장되고, 작업표 맨 아래에서 frontmatter YAML로 복사할 수 있음. 복사한 키(`brew_date`, `status`, `og`, `fg`, `abv`, `bottles`, `packaging`, `gravity_readings` 등)를 레시피 파일의 같은 키에 덮어쓰면 됨
 - `tastings`: BJCP 채점표 구조의 시음 기록 배열 (optional). 시음할 때마다 `{ date, aging, aroma, appearance, flavor, mouthfeel, overall }`를 하나씩 추가
   - `date`: 시음일, `taster`: 시음한 사람 (optional), `aging`: 숙성 기간 (string, e.g., "병입 후 3주", optional)
   - 항목별 `{ score, notes }`: `aroma` 12점, `appearance` 3점, `flavor` 20점, `mouthfeel` 5점, `overall` 10점 만점
