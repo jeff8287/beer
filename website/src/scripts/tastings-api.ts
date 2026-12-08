@@ -1,14 +1,19 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../data/supabase';
-import { tastingCategories } from '../data/tasting';
+import { baseTraits } from '../data/tasting';
 
-type CategoryKey = (typeof tastingCategories)[number]['key'];
+export interface TastingScore {
+  score: number;
+  notes: string;
+}
 
 // One tasting as the recipe page shows it, whether the brewer wrote it in the recipe or a visitor sent it.
+// traits holds the hexagon's scores by trait key, the four every drink gets and the style's two.
 export interface TastingSheet {
   date: string;
   taster: string;
   aging: string;
-  scores: Record<CategoryKey, { score: number; notes: string }>;
+  rating: TastingScore;
+  traits: Record<string, TastingScore>;
 }
 
 const endpoint = SUPABASE_URL + '/rest/v1/beer_tastings';
@@ -17,24 +22,53 @@ const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application
 // (supabase/functions/beer-tasting). Browsers cannot insert into the table directly.
 const submitEndpoint = SUPABASE_URL + '/functions/v1/beer-tasting';
 
-// A row of beer_tastings has one score column and one notes column per category.
-type TastingRow = { recipe: string; tasted_on: string; taster: string; aging: string } & Record<string, string | number>;
+// A row of beer_tastings has a score column and a notes column for the rating and each shared trait. The
+// style traits sit together in style_traits.
+type TastingRow = {
+  recipe: string;
+  tasted_on: string;
+  taster: string;
+  aging: string;
+  style_traits: Record<string, TastingScore>;
+} & Record<string, unknown>;
 
 function toRow(recipe: string, sheet: TastingSheet): TastingRow {
-  const row: TastingRow = { recipe, tasted_on: sheet.date, taster: sheet.taster, aging: sheet.aging };
-  for (const { key } of tastingCategories) {
-    row[key] = sheet.scores[key].score;
-    row[key + '_notes'] = sheet.scores[key].notes;
+  const row: TastingRow = {
+    recipe,
+    tasted_on: sheet.date,
+    taster: sheet.taster,
+    aging: sheet.aging,
+    rating: sheet.rating.score,
+    rating_notes: sheet.rating.notes,
+    style_traits: {},
+  };
+  const sharedKeys = baseTraits.map(({ key }) => key);
+  for (const [key, item] of Object.entries(sheet.traits)) {
+    if (sharedKeys.includes(key)) {
+      row[key] = item.score;
+      row[key + '_notes'] = item.notes;
+    } else {
+      row.style_traits[key] = item;
+    }
   }
   return row;
 }
 
 function fromRow(row: TastingRow): TastingSheet {
-  const scores = Object.fromEntries(tastingCategories.map(({ key }) => [
-    key,
-    { score: Number(row[key]), notes: String(row[key + '_notes'] ?? '') },
-  ])) as TastingSheet['scores'];
-  return { date: row.tasted_on, taster: row.taster, aging: row.aging, scores };
+  const traits: Record<string, TastingScore> = {};
+  for (const { key } of baseTraits) {
+    traits[key] = { score: Number(row[key]), notes: String(row[key + '_notes'] ?? '') };
+  }
+  for (const [key, item] of Object.entries(row.style_traits ?? {})) {
+    traits[key] = { score: Number(item.score), notes: item.notes ?? '' };
+  }
+  return {
+    date: row.tasted_on,
+    taster: row.taster,
+    aging: row.aging,
+    rating: { score: Number(row.rating), notes: String(row.rating_notes ?? '') },
+    traits,
+  };
 }
 
 // Tastings visitors left for one recipe, oldest first.

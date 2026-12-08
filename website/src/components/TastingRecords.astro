@@ -1,31 +1,39 @@
 ---
 import type { CollectionEntry } from 'astro:content';
-import { tastingCategories } from '../data/tasting';
+import { baseTraits, hexagonTraits, styleTraitKeysFor } from '../data/tasting';
+import '../styles/tasting.css';
 
 interface Props {
   recipeId: string;
-  tastings: CollectionEntry<'recipes'>['data']['tastings'];
+  recipe: CollectionEntry<'recipes'>['data'];
 }
 
-const { recipeId, tastings } = Astro.props;
+const { recipeId, recipe } = Astro.props;
 const base = import.meta.env.BASE_URL;
-// The brewer's tastings from the recipe, in the shape visitor tastings arrive in.
-const brewerTastings = tastings.map((tasting) => ({
-  date: tasting.date,
-  taster: tasting.taster ?? '',
-  aging: tasting.aging ?? '',
-  scores: Object.fromEntries(tastingCategories.map(({ key }) => [key, tasting[key]])),
-}));
+const styleKeys = styleTraitKeysFor(recipe.style, recipe.style_traits);
+const traitKeys = [...baseTraits.map(({ key }) => key), ...styleKeys];
+// The six corners of this recipe's hexagons, and the brewer's tastings from the recipe in the shape visitor
+// tastings arrive in.
+const reviewData = {
+  traits: hexagonTraits(styleKeys).map(({ key, label }) => ({ key, label })),
+  tastings: recipe.tastings.map((tasting) => ({
+    date: tasting.date,
+    taster: tasting.taster ?? '',
+    aging: tasting.aging ?? '',
+    rating: tasting.rating,
+    traits: Object.fromEntries(traitKeys.map((key) => [key, tasting[key as keyof typeof tasting]])),
+  })),
+};
 ---
 
 <section class="tastings" id="tastings" data-tastings data-recipe={recipeId}>
   <div class="tastings-head">
-    <h2>Tasting Scores</h2>
+    <h2>Reviews</h2>
     <a class="tastings-add" href={base + 'taste/' + recipeId + '/'}>시음 기록 남기기</a>
   </div>
   <div data-tasting-list></div>
   <p class="tastings-status" data-tasting-status role="status"></p>
-  <script type="application/json" data-brewer-tastings set:html={JSON.stringify(brewerTastings).replace(/</g, '\\u003c')}></script>
+  <script type="application/json" data-review-data set:html={JSON.stringify(reviewData).replace(/</g, '\\u003c')}></script>
 </section>
 
 <script>
@@ -36,7 +44,17 @@ const brewerTastings = tastings.map((tasting) => ({
 </script>
 
 <style is:global>
-  .tastings-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .tastings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid #e0d5c7;
+  }
+  .tastings-head h2 { font-size: 1.3rem; color: #8b4513; }
   .tastings-add {
     padding: 0.4rem 0.9rem;
     border-radius: 4px;
@@ -48,36 +66,42 @@ const brewerTastings = tastings.map((tasting) => ({
   .tastings-add:hover { background: #6f360f; }
   .tastings-status { color: #555; margin: 0.5rem 0; }
   .tastings-status:empty { display: none; }
-  .tastings .tasting { margin: 0.75rem 0 1.25rem; }
-  .tastings .tasting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; margin-bottom: 0.4rem; color: #444; }
-  .tastings .tasting-head strong { color: #1a1a1a; }
-  .tastings .tasting-taster { font-weight: 600; color: #5a3a1e; }
-  .tastings .tasting-total { margin-left: auto; font-size: 1.1rem; font-weight: 700; color: #8b4513; }
-  /* Fixed columns keep every tasting's table aligned with the others. */
-  .tastings table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .tastings .col-label { width: 10rem; }
-  .tastings .col-score { width: 8rem; }
-  .tastings th, .tastings td { padding: 0.4rem 0.75rem; text-align: left; border-bottom: 1px solid #eee; vertical-align: top; }
-  .tastings th { font-weight: 600; color: #555; font-size: 0.85rem; white-space: nowrap; }
-  .tastings td { overflow-wrap: anywhere; }
-  .tastings .tasting-score { white-space: nowrap; font-weight: 600; }
-  .tastings .tasting-meter {
-    display: inline-block;
-    width: 3.5rem;
-    height: 0.45rem;
-    margin-right: 0.5rem;
-    border-radius: 999px;
-    background: #eee5d8;
-    vertical-align: 0.1rem;
-    overflow: hidden;
+
+  .tastings .tasting-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 2rem;
+    margin: 0.75rem 0 0.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid #e0d5c7;
+    border-radius: 10px;
+    background: #fffdf8;
   }
-  .tastings .tasting-meter span { display: block; height: 100%; background: #d4a574; }
-  .tastings tfoot th, .tastings tfoot td { border-bottom: none; border-top: 2px solid #e0d5c7; }
-  @media (max-width: 520px) {
-    .tastings .col-label { width: 6.5rem; }
-    .tastings .col-score { width: 4.5rem; }
-    .tastings th { white-space: normal; }
-    .tastings th, .tastings td { padding: 0.4rem 0.4rem; }
-    .tastings .tasting-meter { display: none; }
+  .tastings .tasting-summary-score { display: grid; justify-items: start; gap: 0.35rem; }
+  .tastings .tasting-summary .tasting-rating { font-size: 2.8rem; line-height: 1; }
+  .tastings .tasting-count { color: #444; font-weight: 600; }
+  .tastings .tasting-summary .hexagon { flex: 1 1 260px; }
+
+  /* A review: who and when, the rating, comments, and the hexagon beside them. */
+  .tastings .tasting {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+    gap: 0.5rem 1.5rem;
+    align-items: center;
+    padding: 1rem 0;
+    border-bottom: 1px solid #eee;
+  }
+  .tastings .tasting-head { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; color: #444; }
+  .tastings .tasting-taster { font-weight: 700; color: #5a3a1e; }
+  .tastings .tasting-score { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.6rem; }
+  .tastings .tasting-rating { font-size: 1.7rem; font-weight: 800; line-height: 1; color: #1a1a1a; }
+  .tastings .tasting-comment { font-size: 1.05rem; color: #1a1a1a; margin-bottom: 0.6rem; overflow-wrap: anywhere; }
+  .tastings .tasting-notes { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; font-size: 0.92rem; }
+  .tastings .tasting-notes dt { font-weight: 600; color: #555; }
+  .tastings .tasting-notes dd { color: #222; overflow-wrap: anywhere; }
+  @media (max-width: 620px) {
+    .tastings .tasting { grid-template-columns: minmax(0, 1fr); }
+    .tastings .hexagon { margin: 0 auto; }
   }
 </style>

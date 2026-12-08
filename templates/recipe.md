@@ -66,15 +66,19 @@ cost:
     # - item: "Pale Ale Malt 4kg"
     #   cost_krw: 15000
 
-tastings: []  # BJCP 채점표 구조의 시음 기록. 시음할 때마다 하나씩 추가 (총점 50점은 자동 합산)
-  # - date: "2026-10-01"                   # 시음일
-  #   taster: ""                           # 시음한 사람 (선택)
-  #   aging: "병입 후 3주"                   # 숙성 기간
-  #   aroma: { score: 9, notes: "" }        # 향, 12점 만점
-  #   appearance: { score: 2, notes: "" }   # 외관, 3점 만점
-  #   flavor: { score: 15, notes: "" }      # 맛, 20점 만점
-  #   mouthfeel: { score: 4, notes: "" }    # 마우스필, 5점 만점
-  #   overall: { score: 7, notes: "" }      # 전체 인상, 10점 만점
+# style_traits: [hop_character, bitterness]  # 시음 육각형의 스타일 특징 두 개. 생략하면 스타일 기본값 (website/src/data/tasting.ts)
+
+tastings: []  # 시음 기록. 시음할 때마다 하나씩 추가. 모든 항목 5점 만점, 0.1 단위, 총점 없음
+  # - date: "2026-10-01"                       # 시음일
+  #   taster: ""                               # 시음한 사람 (선택)
+  #   aging: "병입 후 3주"                       # 숙성 기간
+  #   rating: { score: 4.2, notes: "" }         # 평점. 리뷰에 별로 표시되는 대표 점수
+  #   aroma: { score: 3.8, notes: "" }          # 향 (여기부터 육각형)
+  #   appearance: { score: 4.0, notes: "" }     # 외관
+  #   flavor: { score: 4.1, notes: "" }         # 맛
+  #   mouthfeel: { score: 3.5, notes: "" }      # 마우스필
+  #   hop_character: { score: 4.3, notes: "" }  # 스타일 특징 1 (American IPA 기본값)
+  #   bitterness: { score: 3.9, notes: "" }     # 스타일 특징 2
 
 thumbnail: ""  # 카드·지도용 대표 이미지 (photos/<batch-slug>/thumbnail.webp)
 photos: []

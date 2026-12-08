@@ -52,11 +52,13 @@ YAML frontmatter 필수 필드:
   - 항목 합이 `total_krw`보다 크면 빌드가 실패함. 상세 페이지와 Costs 페이지(`/costs/`)에 리터당 비용이 나옴
 - `bottles`, `bottle_size_ml`: 병입한 병 수와 병 용량(mL) (optional). `bottles`가 있으면 병당 비용도 표시
 - 양조 작업표(`/brew/<레시피>/`)에서 폰으로 입력한 실측값과 발효 중 비중 기록은 그 폰의 브라우저에 저장되고, 작업표 맨 아래에서 frontmatter YAML로 복사할 수 있음. 복사한 키(`brew_date`, `status`, `og`, `fg`, `abv`, `bottles`, `packaging`, `gravity_readings` 등)를 레시피 파일의 같은 키에 덮어쓰면 됨
-- `tastings`: BJCP 채점표 구조의 시음 기록 배열 (optional). 시음할 때마다 `{ date, aging, aroma, appearance, flavor, mouthfeel, overall }`를 하나씩 추가
+- `tastings`: 시음 기록 배열 (optional). 시음할 때마다 `{ date, aging, rating, aroma, appearance, flavor, mouthfeel, <스타일 특징 두 개> }`를 하나씩 추가
   - `date`: 시음일, `taster`: 시음한 사람 (optional), `aging`: 숙성 기간 (string, e.g., "병입 후 3주", optional)
-  - 항목별 `{ score, notes }`: `aroma` 12점, `appearance` 3점, `flavor` 20점, `mouthfeel` 5점, `overall` 10점 만점
-  - 총점(50점 만점)은 웹사이트가 다섯 항목을 합산해서 표시. 자유 문자열 `tasting_notes`는 따로 유지
-  - 방문자가 사이트의 시음 기록 페이지(`/taste/<레시피>/`)에서 남긴 기록은 Cloudflare Turnstile 사람 확인을 통과해야 Edge Function `beer-tasting`(`supabase/functions/beer-tasting/`)이 Supabase `beer_tastings` 테이블에 저장하고, 레시피 페이지에 함께 표시됨 (`supabase/beer_tastings.sql`). 브라우저가 테이블에 직접 쓰는 권한은 없음
+  - 항목마다 `{ score, notes }`이고 모두 5점 만점, 0.1 단위. 총점은 계산하지 않음
+  - `rating`은 전체 평점이고 레시피 페이지 리뷰에서 별로 가장 크게 표시됨
+  - 나머지 여섯 항목은 육각형 그래프로 표시됨. 공통 네 항목(`aroma`, `appearance`, `flavor`, `mouthfeel`)에 스타일 특징 두 개를 더함. 스타일별 기본 특징은 `website/src/data/tasting.ts`의 `traitsByStyle`에 있고(목록에 없는 스타일은 `balance`, `finish`), 레시피에 `style_traits: [키, 키]`를 쓰면 바꿀 수 있음. 레시피의 두 특징과 다른 특징을 채점하면 빌드가 실패함
+  - 자유 문자열 `tasting_notes`는 따로 유지
+  - 방문자가 사이트의 시음 기록 페이지(`/taste/<레시피>/`)에서 남긴 기록은 Cloudflare Turnstile 사람 확인을 통과해야 Edge Function `beer-tasting`(`supabase/functions/beer-tasting/`)이 Supabase `beer_tastings` 테이블에 저장하고, 레시피 페이지에 함께 표시됨 (`supabase/beer_tastings.sql`). 스타일 특징 점수는 `style_traits` jsonb 열에 들어감. 브라우저가 테이블에 직접 쓰는 권한은 없음
 - `photos`: 사진 경로 배열 (optional)
 - `tags`: `[beer, ...]`
 

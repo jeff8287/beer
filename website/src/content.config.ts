@@ -1,11 +1,16 @@
 import { defineCollection, z } from 'astro:content';
 import { file, glob } from 'astro/loaders';
+import { styleTraitKeys, styleTraitKeysFor, TASTING_SCORE_MAX, type StyleTraitKey } from './data/tasting';
 
-// One category of a BJCP scoresheet: points out of the category maximum and a comment.
-const tastingScore = (max: number) => z.object({
-  score: z.number().min(0).max(max),
+// One item of a tasting: a score out of 5 in steps of 0.1, and a comment.
+const tastingScore = z.object({
+  score: z.number().min(0).max(TASTING_SCORE_MAX).multipleOf(0.1),
   notes: z.string().optional().default(''),
 });
+// The style traits a tasting may score, each optional (see src/data/tasting.ts).
+const styleTraitScores = Object.fromEntries(
+  styleTraitKeys.map((key) => [key, tastingScore.optional()]),
+) as Record<StyleTraitKey, z.ZodOptional<typeof tastingScore>>;
 
 const recipeDate = z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]);
 
@@ -127,19 +132,25 @@ const recipes = defineCollection({
       note: z.string().optional(),
     })).optional().default([]),
     tasting_notes: z.string().optional().default(''),
-    // Tastings scored like a BJCP scoresheet. The 50-point total is the sum of the five categories.
-    tastings: z.array(z.object({
+    // Tastings with a rating that stands for the drink, the four traits every drink gets and the recipe's
+    // two style traits. Every item is out of 5, and nothing adds them up.
+    tastings: z.array(z.strictObject({
       date: z.union([z.string(), z.date().transform(d => d.toISOString().split('T')[0])]),
       // Who tasted, when someone other than the brewer left the record.
       taster: z.string().optional(),
       // Time since packaging or other aging, written freely (e.g. "병입 후 3주").
       aging: z.string().optional(),
-      aroma: tastingScore(12),
-      appearance: tastingScore(3),
-      flavor: tastingScore(20),
-      mouthfeel: tastingScore(5),
-      overall: tastingScore(10),
+      rating: tastingScore,
+      aroma: tastingScore,
+      appearance: tastingScore,
+      flavor: tastingScore,
+      mouthfeel: tastingScore,
+      ...styleTraitScores,
     })).optional().default([]),
+    // The two style traits on this recipe's tasting hexagon, when they differ from its style's.
+    style_traits: z.tuple([z.enum(styleTraitKeys), z.enum(styleTraitKeys)])
+      .refine(([first, second]) => first !== second, 'Pick two different traits')
+      .optional(),
     brew_notes: z.string().optional().default(''),
     collaborators: z.array(z.object({
       handle: z.string(),
@@ -155,6 +166,18 @@ const recipes = defineCollection({
     show_body: z.boolean().optional().default(false),
     body_position: z.enum(['top', 'bottom']).optional().default('top'),
     tags: z.array(z.string()),
+  }).superRefine((d, context) => {
+    // A tasting scores the recipe's own two style traits, so every hexagon has the same six corners.
+    const expected = styleTraitKeysFor(d.style, d.style_traits);
+    d.tastings.forEach((tasting, index) => {
+      const scored = styleTraitKeys.filter((key) => tasting[key] !== undefined);
+      for (const key of expected.filter((key) => !scored.includes(key))) {
+        context.addIssue({ code: 'custom', path: ['tastings', index, key], message: 'Score this recipe\'s style trait ' + key });
+      }
+      for (const key of scored.filter((key) => !expected.includes(key))) {
+        context.addIssue({ code: 'custom', path: ['tastings', index, key], message: key + ' is not one of this recipe\'s style traits (' + expected.join(', ') + ')' });
+      }
+    });
   }),
 });
 

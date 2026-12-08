@@ -1,7 +1,9 @@
--- Tasting scores that visitors leave on the BCD Project brewing log (github.com/jeff8287/beer).
+-- Tastings that visitors leave on the BCD Project brewing log (github.com/jeff8287/beer).
 -- The Supabase project is shared with other projects (bjcp-app and others), so every table of this
 -- site starts with "beer_". Apply or re-apply with:
 --   supabase db query --linked -f supabase/beer_tastings.sql
+-- A table created with the older BJCP point scale is moved to the 5-point scale by
+-- supabase/migrations/2026-12-07-beer-tastings-five-point.sql.
 
 create table if not exists public.beer_tastings (
   id uuid primary key default gen_random_uuid(),
@@ -10,21 +12,54 @@ create table if not exists public.beer_tastings (
   tasted_on date not null check (tasted_on >= date '2020-01-01'),
   taster text not null default '' check (char_length(taster) <= 40),
   aging text not null default '' check (char_length(aging) <= 40),
-  -- BJCP scoresheet categories and their maximum points.
-  aroma smallint not null check (aroma between 0 and 12),
+  -- Every item is out of 5 in steps of 0.1. The rating stands for the drink as a whole.
+  rating numeric(2,1) not null check (rating between 0 and 5),
+  rating_notes text not null default '' check (char_length(rating_notes) <= 500),
+  aroma numeric(2,1) not null check (aroma between 0 and 5),
   aroma_notes text not null default '' check (char_length(aroma_notes) <= 500),
-  appearance smallint not null check (appearance between 0 and 3),
+  appearance numeric(2,1) not null check (appearance between 0 and 5),
   appearance_notes text not null default '' check (char_length(appearance_notes) <= 500),
-  flavor smallint not null check (flavor between 0 and 20),
+  flavor numeric(2,1) not null check (flavor between 0 and 5),
   flavor_notes text not null default '' check (char_length(flavor_notes) <= 500),
-  mouthfeel smallint not null check (mouthfeel between 0 and 5),
+  mouthfeel numeric(2,1) not null check (mouthfeel between 0 and 5),
   mouthfeel_notes text not null default '' check (char_length(mouthfeel_notes) <= 500),
-  overall smallint not null check (overall between 0 and 10),
-  overall_notes text not null default '' check (char_length(overall_notes) <= 500),
+  -- The two traits that suit the recipe's style, such as {"roast": {"score": 4.2, "notes": ""}}.
+  -- Keys are the trait keys of website/src/data/tasting.ts.
+  style_traits jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 
 create index if not exists beer_tastings_recipe_idx on public.beer_tastings (recipe, tasted_on);
+
+-- style_traits holds at most two traits from the site's list, each with a 0-5 score in steps of 0.1 and
+-- a note of at most 500 characters.
+create or replace function public.beer_tastings_valid_style_traits(traits jsonb) returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_typeof(traits) = 'object'
+    and (select count(*) from jsonb_object_keys(traits)) <= 2
+    and not exists (
+      select 1
+      from jsonb_each(traits) as trait(key, value)
+      where trait.key not in (
+          'balance', 'finish', 'hop_character', 'bitterness', 'juiciness', 'malt_character', 'roast',
+          'yeast_character', 'spice', 'alcohol', 'sweetness', 'acidity', 'fruit', 'honey'
+        )
+        or jsonb_typeof(trait.value) <> 'object'
+        or coalesce(jsonb_typeof(trait.value -> 'score'), 'missing') <> 'number'
+        or (trait.value ->> 'score')::numeric not between 0 and 5
+        or (trait.value ->> 'score')::numeric * 10 <> round((trait.value ->> 'score')::numeric * 10)
+        or coalesce(jsonb_typeof(trait.value -> 'notes'), 'string') <> 'string'
+        or char_length(coalesce(trait.value ->> 'notes', '')) > 500
+        or exists (select 1 from jsonb_object_keys(trait.value) as field where field not in ('score', 'notes'))
+    )
+$$;
+
+alter table public.beer_tastings drop constraint if exists beer_tastings_style_traits_check;
+alter table public.beer_tastings add constraint beer_tastings_style_traits_check
+  check (public.beer_tastings_valid_style_traits(style_traits));
 
 -- Visitors submit without signing in. Even after the human check, reject dates in the future and slow
 -- down floods: at most 30 new tastings across the whole site in any 10 minutes.

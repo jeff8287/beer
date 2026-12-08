@@ -2,9 +2,10 @@
 import { getCollection } from 'astro:content';
 import { getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
-import { TASTING_TOTAL_MAX, tastingCategories } from '../../data/tasting';
+import { hexagonTraits, ratingItem, styleTraitKeysFor, TASTING_SCORE_MAX } from '../../data/tasting';
 import { previewImage } from '../../utils/og';
 import { loadPhoto } from '../../utils/photos';
+import '../../styles/tasting.css';
 
 export async function getStaticPaths() {
   const recipes = await getCollection('recipes');
@@ -18,9 +19,10 @@ const recipePath = base + recipe.id + '/';
 const imagePath = d.thumbnail ?? d.photos[0];
 const photo = imagePath ? await loadPhoto(imagePath) : undefined;
 const image = photo ? await getImage({ src: photo, width: 240, height: 240, fit: 'cover', format: 'webp' }) : null;
-// Sliders start in the middle of each category.
-const categories = tastingCategories.map((category) => ({ ...category, start: Math.round(category.max / 2) }));
-const startTotal = categories.reduce((sum, category) => sum + category.start, 0);
+// The rating, then the six corners of the recipe's hexagon. Every slider starts in the middle.
+const items = [ratingItem, ...hexagonTraits(styleTraitKeysFor(d.style, d.style_traits))];
+const start = (TASTING_SCORE_MAX / 2).toFixed(1);
+const hexagonLabels = items.slice(1).map(({ key, korean }) => ({ key, label: korean }));
 // Public site key of the Cloudflare Turnstile widget "beer-tastings" (hostname jeff8287.github.io). Its
 // secret is a Supabase function secret that the beer-tasting function uses to check each token.
 const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
@@ -28,7 +30,7 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
 
 <Base
   title={'Leave a tasting · ' + d.name}
-  description={d.name + ' 시음 기록을 남겨 주세요. BJCP 채점표 다섯 항목으로 50점 만점이에요.'}
+  description={d.name + ' 시음 기록을 남겨 주세요. 평점과 여섯 가지 특징을 5점 만점으로 매겨요.'}
   image={await previewImage(d)}
 >
   <div class="taste">
@@ -40,9 +42,15 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
         <p>{d.name}</p>
       </div>
     </div>
-    <p class="taste-intro">BJCP 채점표 기준으로 다섯 항목에 점수를 매겨 주세요. 메모는 쓰고 싶은 항목만 적으면 돼요.</p>
+    <p class="taste-intro">평점과 여섯 가지 특징을 5점 만점, 0.1 단위로 매겨 주세요. 메모는 쓰고 싶은 항목만 적으면 돼요.</p>
 
-    <form class="taste-form" data-taste-form data-recipe={recipe.id} data-recipe-path={recipePath}>
+    <form
+      class="taste-form"
+      data-taste-form
+      data-recipe={recipe.id}
+      data-recipe-path={recipePath}
+      data-hexagon-traits={JSON.stringify(hexagonLabels)}
+    >
       <div class="taste-fields">
         <label>
           <span>이름 <small>선택</small></span>
@@ -58,32 +66,42 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
         </label>
       </div>
 
-      {categories.map((category) => (
-        <fieldset class="taste-category">
+      {items.map((item, index) => (<>
+        <fieldset class:list={['taste-category', { 'taste-rating': index === 0 }]}>
           <legend>
-            <span>{category.korean} <small>{category.label}</small></span>
-            <output name={category.key + '-out'} for={category.key}>{category.start}</output>
-            <span class="taste-max">/ {category.max}</span>
+            <span>{item.korean} <small>{item.label}</small></span>
+            <output name={item.key + '-out'} for={item.key}>{start}</output>
+            <span class="taste-max">/ {TASTING_SCORE_MAX}</span>
           </legend>
-          <p class="taste-hint">{category.hint}</p>
+          <p class="taste-hint">{item.hint}</p>
+          {index === 0 && <span class="taste-stars" data-stars="large"></span>}
           <input
-            name={category.key}
-            id={category.key}
+            name={item.key}
+            id={item.key}
             type="range"
             min="0"
-            max={category.max}
-            step="1"
-            value={category.start}
-            aria-label={category.korean + ' 점수, ' + category.max + '점 만점'}
+            max={TASTING_SCORE_MAX}
+            step="0.1"
+            value={start}
+            aria-label={item.korean + ' 점수, ' + TASTING_SCORE_MAX + '점 만점'}
           />
-          <textarea name={category.key + '-notes'} rows="2" maxlength="500" placeholder="메모 (선택)" aria-label={category.korean + ' 메모'}></textarea>
+          <textarea
+            name={item.key + '-notes'}
+            rows="2"
+            maxlength="500"
+            placeholder={index === 0 ? '한 줄 평 (선택)' : '메모 (선택)'}
+            aria-label={item.korean + ' 메모'}
+          ></textarea>
         </fieldset>
-      ))}
+        {index === 0 && <div class="taste-hexagon" data-hexagon></div>}
+      </>))}
 
       <div class="cf-turnstile taste-check" data-sitekey={TURNSTILE_SITE_KEY} data-theme="light" data-size="flexible"></div>
 
       <div class="taste-submit">
-        <p class="taste-total">총점 <output name="total">{startTotal}</output> / {TASTING_TOTAL_MAX}</p>
+        <p class="taste-total">
+          평점 <span data-stars="medium"></span> <output name="rating-total">{start}</output>
+        </p>
         <button type="submit">기록 보내기</button>
       </div>
       <p class="taste-status" role="status" aria-live="polite"></p>
@@ -143,7 +161,11 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
   .taste-category output { font-size: 1.4rem; color: #8b4513; }
   .taste-max { color: #555; font-weight: 600; }
   .taste-hint { clear: both; color: #555; font-size: 0.85rem; margin-bottom: 0.35rem; }
+  .taste-rating { border-color: #d4a574; border-width: 2px; }
+  .taste-rating output { font-size: 1.8rem; }
+  .taste-stars { display: block; min-height: 2rem; }
   input[type='range'] { width: 100%; margin: 0.4rem 0 0.6rem; accent-color: #8b4513; height: 1.6rem; }
+  .taste-hexagon { display: flex; justify-content: center; min-height: 12rem; margin: 0.25rem 0 0.9rem; }
 
   .taste-check { min-height: 65px; margin-top: 1rem; }
 
@@ -159,7 +181,7 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
     background: #faf9f6;
     border-top: 1px solid #e0d5c7;
   }
-  .taste-total { font-weight: 700; color: #333; }
+  .taste-total { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #333; }
   .taste-total output { font-size: 1.5rem; color: #8b4513; }
   .taste-submit button {
     padding: 0.65rem 1.4rem;

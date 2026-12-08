@@ -50,6 +50,15 @@ const primingTotal = priming && primingTemp != null && priming.bottled_liters !=
   : null;
 
 const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: number }) => sum + m.weight_kg, 0);
+// What the collapsed brewing details hold, listed on the line that opens them.
+const detailSections = [
+  cost && 'Cost',
+  'Ingredients',
+  d.process && 'Process',
+  packaging && 'Packaging',
+  d.gravity_readings.length > 0 && 'Gravity',
+  (d.brew_notes || Content) && 'Brew notes',
+].filter(Boolean);
 ---
 
 <Base title={d.name} description={previewSummary(d)} image={preview}>
@@ -90,12 +99,6 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
         </div>
       )}
     </header>
-
-    {Content && d.body_position !== 'bottom' && (
-      <section class="body">
-        <Content />
-      </section>
-    )}
 
     {photos.length > 0 && (
       <section class="photos">
@@ -138,140 +141,6 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       )}
     </section>
 
-    {cost && (
-      <section class="cost">
-        <h2>Cost</h2>
-        <div class="stat-grid">
-          <div><strong>Total</strong><span>{formatWon(cost.total)}</span></div>
-          <div><strong>Per liter</strong><span>{formatWon(cost.perLiter)}</span></div>
-          {cost.perBottle !== null && <div><strong>{bottleLabel(d)}</strong><span>{formatWon(cost.perBottle)}</span></div>}
-        </div>
-        <table>
-          <thead><tr><th>Item</th><th class="num">Amount</th><th class="num">Share</th></tr></thead>
-          <tbody>
-            {cost.items.map((entry) => (
-              <tr>
-                <td>{entry.item}</td>
-                <td class="num">{formatWon(entry.krw)}</td>
-                <td class="num">{Math.round(entry.share * 100)}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p class="cost-note">
-          Per liter uses the {d.batch_size_liters} L batch size. <a href={`${base}costs/`}>Compare costs across batches</a>
-        </p>
-      </section>
-    )}
-
-    <section class="ingredients">
-      <h2>Ingredients</h2>
-
-      <h3>Malts ({totalGrainKg.toFixed(2)} kg)</h3>
-      <table>
-        <thead><tr><th>Name</th><th>Weight</th><th>%</th></tr></thead>
-        <tbody>
-          {d.ingredients.malts.map((m: { name: string; weight_kg: number }) => (
-            <tr>
-              <td><a href={`${base}ingredients/#${ingredientId('malt', m.name)}`}>{m.name}</a></td>
-              <td>{m.weight_kg} kg</td>
-              <td>{Math.round(m.weight_kg / totalGrainKg * 100)}%</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h3>Hops</h3>
-      <table>
-        <thead><tr><th>Name</th><th>Weight</th><th>Time</th><th>Use</th><th>AA%</th></tr></thead>
-        <tbody>
-          {d.ingredients.hops.map((h: { name: string; weight_g: number; time_min: number; use: string; alpha_acid_pct?: number }) => (
-            <tr>
-              <td><a href={`${base}ingredients/#${ingredientId('hop', h.name)}`}>{h.name}</a></td>
-              <td>{h.weight_g}g</td>
-              <td>{h.use === 'dryhop' ? `${h.time_min}d` : `${h.time_min}min`}</td>
-              <td>{h.use}</td>
-              <td>{h.alpha_acid_pct ?? '-'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h3>Yeast</h3>
-      <p>
-        {d.ingredients.yeast.name.trim()
-          ? <a href={`${base}ingredients/#${ingredientId('yeast', d.ingredients.yeast.name)}`}>{d.ingredients.yeast.name}</a>
-          : d.ingredients.yeast.name}
-        {' — '}{d.ingredients.yeast.amount}
-      </p>
-    </section>
-
-    {d.process && (
-      <section class="process">
-        <h2>Process</h2>
-        <dl>
-          {d.process.mash_temp_celsius && (
-            <><dt>Mash</dt><dd>{d.process.mash_temp_celsius}°C / {d.process.mash_duration_min}min</dd></>
-          )}
-          {d.process.strike_water_liters && (
-            <><dt>Strike Water</dt><dd>{d.process.strike_water_liters}L @ {d.process.strike_water_temp_celsius}°C</dd></>
-          )}
-          {d.process.sparge_water_liters && (
-            <><dt>Sparge Water</dt><dd>{d.process.sparge_water_liters}L @ {d.process.sparge_water_temp_celsius}°C</dd></>
-          )}
-          {d.process.preboil_volume_liters && (
-            <><dt>Pre-boil Volume</dt><dd>{d.process.preboil_volume_liters}L</dd></>
-          )}
-          <dt>Boil</dt><dd>{d.process.boil_duration_min}min</dd>
-        </dl>
-      </section>
-    )}
-
-    {packaging && (
-      <section class="process">
-        <h2>Conditioning &amp; Packaging</h2>
-        <dl>
-          {packaging.dry_hop_date && <><dt>Planned dry hop</dt><dd>{packaging.dry_hop_date}</dd></>}
-          {packaging.cold_crash && <>
-            <dt>Planned cold crash</dt>
-            <dd>{packaging.cold_crash.planned_start_date ?? '—'} · {packaging.cold_crash.duration_days ?? '—'} days</dd>
-            <dt>Cold crash temperature</dt>
-            <dd>{packaging.cold_crash.temp_celsius == null ? '—' : `${packaging.cold_crash.temp_celsius}°C`}</dd>
-          </>}
-          {packaging.planned_bottle_date && <><dt>Planned bottling</dt><dd>{packaging.planned_bottle_date} · stable FG</dd></>}
-          {priming && <>
-            <dt>Priming target</dt>
-            <dd>{priming.target_co2_volumes.toFixed(1)} vol CO₂ · table sugar</dd>
-            <dt>Warmest beer temperature</dt>
-            <dd>{priming.warmest_beer_temp_celsius == null ? '—' : `${priming.warmest_beer_temp_celsius}°C`}</dd>
-            {primingRate != null && <><dt>Estimated sugar rate</dt><dd>{primingRate.toFixed(1)} g/L at {primingTemp}°C</dd></>}
-            <dt>Bottled volume</dt><dd>{priming.bottled_liters == null ? '—' : `${priming.bottled_liters} L`}</dd>
-            {primingTotal != null && <><dt>Estimated sugar</dt><dd>{primingTotal} g</dd></>}
-            <dt>Sugar added</dt><dd>{priming.sugar_g == null ? '—' : `${priming.sugar_g} g`}</dd>
-          </>}
-        </dl>
-      </section>
-    )}
-
-    {d.gravity_readings && d.gravity_readings.length > 0 && (
-      <section>
-        <h2>Gravity Readings</h2>
-        <table>
-          <thead><tr><th>Day</th><th>Date</th><th>SG</th><th></th></tr></thead>
-          <tbody>
-            {d.gravity_readings.map((r: { day: number; date: string; sg: number; note?: string }) => (
-              <tr>
-                <td>{r.day === 0 ? '0' : `+${r.day}`}</td>
-                <td>{r.date}</td>
-                <td>{formatGravity(r.sg)}</td>
-                <td class="note">{r.note ?? ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    )}
-
     {d.tasting_notes && (
       <section>
         <h2>Tasting Notes</h2>
@@ -279,20 +148,167 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
       </section>
     )}
 
-    {d.status !== 'planned' && <TastingRecords recipeId={recipe.id} tastings={d.tastings} />}
+    {d.status !== 'planned' && <TastingRecords recipeId={recipe.id} recipe={d} />}
 
-    {d.brew_notes && (
-      <section>
-        <h2>Brew Notes</h2>
-        <p set:html={d.brew_notes.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')} />
-      </section>
-    )}
+    <details class="brew-details">
+      <summary>
+        <span>Brewing details</span>
+        <small>{detailSections.join(' · ')}</small>
+      </summary>
 
-    {Content && d.body_position === 'bottom' && (
-      <section class="body">
-        <Content />
+      {Content && d.body_position !== 'bottom' && (
+        <section class="body">
+          <Content />
+        </section>
+      )}
+
+      {cost && (
+        <section class="cost">
+          <h2>Cost</h2>
+          <div class="stat-grid">
+            <div><strong>Total</strong><span>{formatWon(cost.total)}</span></div>
+            <div><strong>Per liter</strong><span>{formatWon(cost.perLiter)}</span></div>
+            {cost.perBottle !== null && <div><strong>{bottleLabel(d)}</strong><span>{formatWon(cost.perBottle)}</span></div>}
+          </div>
+          <table>
+            <thead><tr><th>Item</th><th class="num">Amount</th><th class="num">Share</th></tr></thead>
+            <tbody>
+              {cost.items.map((entry) => (
+                <tr>
+                  <td>{entry.item}</td>
+                  <td class="num">{formatWon(entry.krw)}</td>
+                  <td class="num">{Math.round(entry.share * 100)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="cost-note">
+            Per liter uses the {d.batch_size_liters} L batch size. <a href={`${base}costs/`}>Compare costs across batches</a>
+          </p>
+        </section>
+      )}
+
+      <section class="ingredients">
+        <h2>Ingredients</h2>
+
+        <h3>Malts ({totalGrainKg.toFixed(2)} kg)</h3>
+        <table>
+          <thead><tr><th>Name</th><th>Weight</th><th>%</th></tr></thead>
+          <tbody>
+            {d.ingredients.malts.map((m: { name: string; weight_kg: number }) => (
+              <tr>
+                <td><a href={`${base}ingredients/#${ingredientId('malt', m.name)}`}>{m.name}</a></td>
+                <td>{m.weight_kg} kg</td>
+                <td>{Math.round(m.weight_kg / totalGrainKg * 100)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <h3>Hops</h3>
+        <table>
+          <thead><tr><th>Name</th><th>Weight</th><th>Time</th><th>Use</th><th>AA%</th></tr></thead>
+          <tbody>
+            {d.ingredients.hops.map((h: { name: string; weight_g: number; time_min: number; use: string; alpha_acid_pct?: number }) => (
+              <tr>
+                <td><a href={`${base}ingredients/#${ingredientId('hop', h.name)}`}>{h.name}</a></td>
+                <td>{h.weight_g}g</td>
+                <td>{h.use === 'dryhop' ? `${h.time_min}d` : `${h.time_min}min`}</td>
+                <td>{h.use}</td>
+                <td>{h.alpha_acid_pct ?? '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <h3>Yeast</h3>
+        <p>
+          {d.ingredients.yeast.name.trim()
+            ? <a href={`${base}ingredients/#${ingredientId('yeast', d.ingredients.yeast.name)}`}>{d.ingredients.yeast.name}</a>
+            : d.ingredients.yeast.name}
+          {' — '}{d.ingredients.yeast.amount}
+        </p>
       </section>
-    )}
+
+      {d.process && (
+        <section class="process">
+          <h2>Process</h2>
+          <dl>
+            {d.process.mash_temp_celsius && (
+              <><dt>Mash</dt><dd>{d.process.mash_temp_celsius}°C / {d.process.mash_duration_min}min</dd></>
+            )}
+            {d.process.strike_water_liters && (
+              <><dt>Strike Water</dt><dd>{d.process.strike_water_liters}L @ {d.process.strike_water_temp_celsius}°C</dd></>
+            )}
+            {d.process.sparge_water_liters && (
+              <><dt>Sparge Water</dt><dd>{d.process.sparge_water_liters}L @ {d.process.sparge_water_temp_celsius}°C</dd></>
+            )}
+            {d.process.preboil_volume_liters && (
+              <><dt>Pre-boil Volume</dt><dd>{d.process.preboil_volume_liters}L</dd></>
+            )}
+            <dt>Boil</dt><dd>{d.process.boil_duration_min}min</dd>
+          </dl>
+        </section>
+      )}
+
+      {packaging && (
+        <section class="process">
+          <h2>Conditioning &amp; Packaging</h2>
+          <dl>
+            {packaging.dry_hop_date && <><dt>Planned dry hop</dt><dd>{packaging.dry_hop_date}</dd></>}
+            {packaging.cold_crash && <>
+              <dt>Planned cold crash</dt>
+              <dd>{packaging.cold_crash.planned_start_date ?? '—'} · {packaging.cold_crash.duration_days ?? '—'} days</dd>
+              <dt>Cold crash temperature</dt>
+              <dd>{packaging.cold_crash.temp_celsius == null ? '—' : `${packaging.cold_crash.temp_celsius}°C`}</dd>
+            </>}
+            {packaging.planned_bottle_date && <><dt>Planned bottling</dt><dd>{packaging.planned_bottle_date} · stable FG</dd></>}
+            {priming && <>
+              <dt>Priming target</dt>
+              <dd>{priming.target_co2_volumes.toFixed(1)} vol CO₂ · table sugar</dd>
+              <dt>Warmest beer temperature</dt>
+              <dd>{priming.warmest_beer_temp_celsius == null ? '—' : `${priming.warmest_beer_temp_celsius}°C`}</dd>
+              {primingRate != null && <><dt>Estimated sugar rate</dt><dd>{primingRate.toFixed(1)} g/L at {primingTemp}°C</dd></>}
+              <dt>Bottled volume</dt><dd>{priming.bottled_liters == null ? '—' : `${priming.bottled_liters} L`}</dd>
+              {primingTotal != null && <><dt>Estimated sugar</dt><dd>{primingTotal} g</dd></>}
+              <dt>Sugar added</dt><dd>{priming.sugar_g == null ? '—' : `${priming.sugar_g} g`}</dd>
+            </>}
+          </dl>
+        </section>
+      )}
+
+      {d.gravity_readings && d.gravity_readings.length > 0 && (
+        <section>
+          <h2>Gravity Readings</h2>
+          <table>
+            <thead><tr><th>Day</th><th>Date</th><th>SG</th><th></th></tr></thead>
+            <tbody>
+              {d.gravity_readings.map((r: { day: number; date: string; sg: number; note?: string }) => (
+                <tr>
+                  <td>{r.day === 0 ? '0' : `+${r.day}`}</td>
+                  <td>{r.date}</td>
+                  <td>{formatGravity(r.sg)}</td>
+                  <td class="note">{r.note ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {d.brew_notes && (
+        <section>
+          <h2>Brew Notes</h2>
+          <p set:html={d.brew_notes.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')} />
+        </section>
+      )}
+
+      {Content && d.body_position === 'bottom' && (
+        <section class="body">
+          <Content />
+        </section>
+      )}
+    </details>
   </article>
 </Base>
 
@@ -437,6 +453,33 @@ const totalGrainKg = d.ingredients.malts.reduce((sum: number, m: { weight_kg: nu
   dl { display: grid; grid-template-columns: auto 1fr; gap: 0.4rem 1rem; }
   dt { font-weight: 600; color: #666; }
   .note { font-size: 0.8rem; color: #999; }
+  .brew-details { margin-bottom: 2rem; border-top: 1px solid #e0d5c7; border-bottom: 1px solid #e0d5c7; }
+  .brew-details > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0.85rem 0;
+    cursor: pointer;
+    list-style: none;
+  }
+  .brew-details > summary::-webkit-details-marker { display: none; }
+  .brew-details > summary::before {
+    content: '';
+    align-self: center;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: 0 0.2rem 0 0.15rem;
+    border-right: 2.5px solid #8b4513;
+    border-bottom: 2.5px solid #8b4513;
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+  .brew-details[open] > summary::before { transform: rotate(45deg); }
+  .brew-details > summary span { font-size: 1.3rem; font-weight: 700; color: #8b4513; }
+  .brew-details > summary:hover span { text-decoration: underline; }
+  .brew-details > summary small { color: #555; font-size: 0.9rem; }
+  .brew-details[open] > summary { margin-bottom: 0.75rem; }
   .body { border-top: 1px solid #e0d5c7; padding-top: 1rem; }
   .body :global(h1) { font-size: 1.5rem; color: #8b4513; margin-top: 1.5rem; }
   .body :global(h2) { font-size: 1.3rem; color: #8b4513; border-bottom: 1px solid #e0d5c7; padding-bottom: 0.3rem; margin: 1.5rem 0 0.75rem; }

@@ -10,11 +10,13 @@ const SITE_ORIGIN = 'https://jeff8287.github.io';
 // Local previews of the site run on localhost or 127.0.0.1 with any port.
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-// Columns a visitor may fill. Everything else in the request is ignored.
+// Columns a visitor may fill. Everything else in the request is ignored. Scores are out of 5 in steps of
+// 0.1, and style_traits holds the recipe's two style traits (see supabase/beer_tastings.sql).
 const COLUMNS = [
   'recipe', 'tasted_on', 'taster', 'aging',
+  'rating', 'rating_notes',
   'aroma', 'aroma_notes', 'appearance', 'appearance_notes', 'flavor', 'flavor_notes',
-  'mouthfeel', 'mouthfeel_notes', 'overall', 'overall_notes',
+  'mouthfeel', 'mouthfeel_notes', 'style_traits',
 ];
 
 function corsHeaders(origin: string | null): Record<string, string> {

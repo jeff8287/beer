@@ -1,5 +1,5 @@
 import { addTasting, type TastingSheet } from './tastings-api';
-import { tastingCategories } from '../data/tasting';
+import { formatScore, hexagonElement, setStars, starsElement } from './tasting-charts';
 
 // Cloudflare's Turnstile script, loaded by the page, renders the human check and puts its token into the
 // form's cf-turnstile-response field.
@@ -9,43 +9,59 @@ declare global {
   }
 }
 
+interface HexagonTrait {
+  key: string;
+  label: string;
+}
+
 function today(): string {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-// Reads the form into one tasting.
-function readTasting(form: HTMLFormElement): TastingSheet {
+// Reads the form into one tasting. Scores are rounded to 0.1, the slider step.
+function readTasting(form: HTMLFormElement, traits: HexagonTrait[]): TastingSheet {
   const fields = new FormData(form);
   const text = (name: string) => String(fields.get(name) ?? '').trim();
-  const scores = Object.fromEntries(tastingCategories.map(({ key }) => [
-    key,
-    { score: Number(fields.get(key)), notes: text(key + '-notes') },
-  ])) as TastingSheet['scores'];
-  return { date: text('date'), taster: text('taster'), aging: text('aging'), scores };
+  const item = (key: string) => ({ score: Math.round(Number(fields.get(key)) * 10) / 10, notes: text(key + '-notes') });
+  return {
+    date: text('date'),
+    taster: text('taster'),
+    aging: text('aging'),
+    rating: item('rating'),
+    traits: Object.fromEntries(traits.map(({ key }) => [key, item(key)])),
+  };
 }
 
-function total(sheet: TastingSheet): number {
-  return Object.values(sheet.scores).reduce((sum, item) => sum + item.score, 0);
-}
-
-// Keeps each score and the total in step with the sliders, fills in today's date, and sends the
-// tasting with its human-check token to the shared database. A saved tasting opens the recipe page,
-// where it shows at once.
+// Keeps each score, the rating stars and the hexagon in step with the sliders, fills in today's date, and
+// sends the tasting with its human-check token to the shared database. A saved tasting opens the recipe
+// page, where it shows at once.
 export function startTastingForm(form: HTMLFormElement): void {
+  const traits: HexagonTrait[] = JSON.parse(form.dataset.hexagonTraits!);
   const date = form.querySelector<HTMLInputElement>('[data-today]')!;
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const status = form.querySelector<HTMLElement>('.taste-status')!;
+  const hexagon = form.querySelector<HTMLElement>('[data-hexagon]')!;
   date.value ||= today();
   date.max = today();
 
-  form.addEventListener('input', () => {
-    for (const { key } of tastingCategories) {
-      const output = form.elements.namedItem(key + '-out') as HTMLOutputElement;
-      output.value = (form.elements.namedItem(key) as HTMLInputElement).value;
-    }
-    (form.elements.namedItem('total') as HTMLOutputElement).value = String(total(readTasting(form)));
+  const stars = [...form.querySelectorAll<HTMLElement>('[data-stars]')].map((slot) => {
+    const filled = starsElement(0, slot.dataset.stars as 'large' | 'medium');
+    slot.replaceChildren(filled);
+    return filled;
   });
+
+  function update(): void {
+    const sheet = readTasting(form, traits);
+    for (const [key, { score }] of Object.entries({ rating: sheet.rating, ...sheet.traits })) {
+      (form.elements.namedItem(key + '-out') as HTMLOutputElement).value = formatScore(score);
+    }
+    (form.elements.namedItem('rating-total') as HTMLOutputElement).value = formatScore(sheet.rating.score);
+    for (const filled of stars) setStars(filled, sheet.rating.score);
+    hexagon.replaceChildren(hexagonElement(traits, sheet.traits));
+  }
+  update();
+  form.addEventListener('input', update);
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -59,7 +75,7 @@ export function startTastingForm(form: HTMLFormElement): void {
     status.className = 'taste-status';
     status.textContent = '보내는 중…';
     try {
-      await addTasting(form.dataset.recipe!, readTasting(form), token);
+      await addTasting(form.dataset.recipe!, readTasting(form, traits), token);
       status.classList.add('is-done');
       status.textContent = '기록했어요. 레시피 페이지로 이동해요.';
       setTimeout(() => window.location.assign(form.dataset.recipePath + '#tastings'), 1200);

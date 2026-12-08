@@ -1,0 +1,26 @@
+/* Star ratings and trait hexagons of tastings, used by recipe reviews and the tasting form. */
+.stars {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: -0.08em;
+}
+.stars-large { font-size: 1.9rem; }
+.stars-medium { font-size: 1.35rem; }
+.stars-empty { color: #e3d8c8; }
+.stars-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: #d4910a;
+}
+
+.hexagon { display: block; width: 100%; max-width: 360px; height: auto; }
+.hexagon-ring { fill: none; stroke: #ece4d8; stroke-width: 1; }
+.hexagon-edge { fill: #fffdf8; stroke: #cdbfae; stroke-width: 1.2; }
+.hexagon-axis { stroke: #ece4d8; stroke-width: 1; }
+.hexagon-area { fill: rgba(139, 69, 19, 0.22); stroke: #8b4513; stroke-width: 2; stroke-linejoin: round; }
+.hexagon-dot { fill: #8b4513; }
+.hexagon-label { font-size: 13px; fill: #444; }
+.hexagon-value { font-size: 14px; font-weight: 700; fill: #1a1a1a; }
