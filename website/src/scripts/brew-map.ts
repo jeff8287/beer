@@ -6,7 +6,6 @@ import { createTimeline } from './brew-map-timeline';
 
 type MapView = 'style' | 'similarity' | 'flavor' | 'timeline';
 const MAP_VIEWS: MapView[] = ['style', 'similarity', 'flavor', 'timeline'];
-type ColorMode = 'style' | 'srm' | 'status';
 type Point = { x: number; y: number };
 // Screen position = world position × k + (x, y).
 type Camera = { x: number; y: number; k: number };
@@ -98,16 +97,14 @@ export function startBrewMap(root: HTMLElement): void {
   const detail = root.querySelector<HTMLElement>('.map-detail')!;
   const search = root.querySelector<HTMLInputElement>('#map-search')!;
   const matchCount = root.querySelector<HTMLElement>('.map-match-count')!;
-  const colorSelect = root.querySelector<HTMLSelectElement>('#map-color')!;
   const linksToggle = root.querySelector<HTMLInputElement>('#map-links')!;
   const leafBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-style]')];
   const groupBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-group]')];
+  const treeItems = [...root.querySelectorAll<HTMLElement>('.style-tree li')];
+  const treeToggles = [...root.querySelectorAll<HTMLButtonElement>('[data-toggle]')];
   const featureBoxes = [...root.querySelectorAll<HTMLInputElement>('input[data-feature]')];
   const dimensionLabel = root.querySelector<HTMLElement>('.map-dims')!;
   const featureNote = root.querySelector<HTMLElement>('.map-feature-note')!;
-  const defaultDetail = detail.innerHTML;
-  const styleColors = new Map(data.styles.map((style) => [style.name, style.color]));
-  const styleOrder = data.styles.map((style) => style.name);
   const featureById = new Map(data.features.map((feature) => [feature.id, feature]));
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const regions = createRegions(svg.querySelector<SVGGElement>('.map-regions')!);
@@ -118,7 +115,6 @@ export function startBrewMap(root: HTMLElement): void {
   let mode: MapView = viewFromHash();
   // Flavor features on the axes, in x, y, z order.
   let chosen: FeatureDef[] = data.defaultFeatures.map((id) => featureById.get(id)!);
-  let colorMode: ColorMode = 'style';
   let alpha = 1;
   let hovered: NodeView | null = null;
   let selected: NodeView | null = null;
@@ -142,13 +138,19 @@ export function startBrewMap(root: HTMLElement): void {
   let morphStart = 0;
 
   const views: NodeView[] = data.nodes.map((node, index) => {
-    const radius = 16 + 10 * Math.sqrt(Math.min(node.liters, 40) / 40);
+    const radius = 22 + 12 * Math.sqrt(Math.min(node.liters, 40) / 40);
     const angle = (index / data.nodes.length) * Math.PI * 2;
-    const group = svgElement('g', { class: 'map-node', tabindex: 0, role: 'button', 'aria-label': node.name + ', ' + node.style });
+    const group = svgElement('g', {
+      class: 'map-node status-' + node.status,
+      tabindex: 0,
+      role: 'button',
+      'aria-label': node.name + ', ' + node.style + ', ' + node.status,
+    });
     const disc = svgElement('g', { class: 'node-disc' });
     const fill = svgElement('circle', { class: 'node-fill', r: radius });
     const ring = svgElement('circle', { class: 'node-ring', r: radius });
-    disc.append(svgElement('circle', { class: 'node-halo', r: radius + 8 }), fill);
+    // Ready and fermenting batches get a second ring outside the first, styled per status in the page CSS.
+    disc.append(svgElement('circle', { class: 'node-halo', r: radius + 9 }), svgElement('circle', { class: 'node-status-ring', r: radius + 5 }), fill);
     if (node.thumb) {
       const clip = svgElement('clipPath', { id: 'map-clip-' + index });
       clip.append(svgElement('circle', { r: radius - 2 }));
@@ -164,7 +166,12 @@ export function startBrewMap(root: HTMLElement): void {
       }));
     }
     disc.append(ring);
-    const label = svgElement('text', { class: 'node-label', y: radius + 15 });
+    if (node.status === 'ready') {
+      const badge = svgElement('g', { class: 'node-badge', transform: 'translate(' + (radius * 0.72).toFixed(1) + ' ' + (-radius * 0.72).toFixed(1) + ')' });
+      badge.append(svgElement('circle', { r: 9 }), svgElement('path', { d: 'M-4.2 0.2 L-1.2 3.2 L4.4 -2.8' }));
+      disc.append(badge);
+    }
+    const label = svgElement('text', { class: 'node-label', y: radius + 19 });
     labelLines(node.name).forEach((line, lineIndex) => {
       const span = svgElement('tspan', lineIndex === 0 ? { x: 0 } : { x: 0, dy: 13, class: 'node-sublabel' });
       span.textContent = line;
@@ -488,21 +495,13 @@ export function startBrewMap(root: HTMLElement): void {
   // ---- State ---------------------------------------------------------------
 
   function colorOf(node: MapNode): string {
-    if (colorMode === 'srm') return node.srmColor ?? NO_DATA_COLOR;
-    if (colorMode === 'status') return data.statusColors[node.status] ?? NO_DATA_COLOR;
-    return styleColors.get(node.style) ?? NO_DATA_COLOR;
+    return data.statusColors[node.status] ?? NO_DATA_COLOR;
   }
 
   function paintNodes() {
-    for (const view of views) {
-      const color = colorOf(view.node);
-      view.ring.style.stroke = color;
-      view.fill.style.fill = color;
-    }
+    // The page CSS draws the rings, the fill and the ready badge in this colour.
+    for (const view of views) view.group.style.setProperty('--status', colorOf(view.node));
     timeline.paint(colorOf);
-    root.querySelectorAll<HTMLElement>('[data-legend]').forEach((legend) => {
-      legend.hidden = legend.dataset.legend !== colorMode;
-    });
   }
 
   // Whether a batch's place in the flavor view rests on an estimated value.
@@ -558,7 +557,7 @@ export function startBrewMap(root: HTMLElement): void {
       const frame = isNarrow()
         ? { maxWidth: (size.width - FIT_PADDING * 2) / READABLE_ZOOM }
         : { aspect: size.width / size.height || 1.6 };
-      regions.build(views, styleOrder, frame);
+      regions.build(views, data.styles, frame);
     }
     if (mode === 'flavor') flavor.build(views, chosen);
     if (mode === 'timeline') timeline.build(views, colorOf);
@@ -687,7 +686,7 @@ export function startBrewMap(root: HTMLElement): void {
 
   function renderDetail() {
     if (!selected) {
-      detail.innerHTML = defaultDetail;
+      detail.innerHTML = '';
       return;
     }
     const node = selected.node;
@@ -711,9 +710,9 @@ export function startBrewMap(root: HTMLElement): void {
       score: Math.round(data.similarity[selected!.index][index] * 100),
     }));
     detail.innerHTML = (node.photo ? '<img class="detail-photo" src="' + node.photo + '" alt="" />' : '')
-      + '<p class="detail-style"><span class="map-swatch" style="background:' + (styleColors.get(node.style) ?? NO_DATA_COLOR) + '"></span>' + escapeHtml(node.path.join(' › ')) + '</p>'
+      + '<p class="detail-style">' + escapeHtml(node.path.join(' › ')) + '</p>'
       + '<h2><a href="' + node.url + '">' + escapeHtml(node.name) + '</a></h2>'
-      + '<p class="detail-meta">' + escapeHtml(node.status + ' · ' + node.liters + ' L') + '</p>'
+      + '<p class="detail-meta"><span class="map-swatch" style="background:' + colorOf(node) + '"></span>' + escapeHtml(node.status + ' · ' + node.liters + ' L') + '</p>'
       + list(stats, 'detail-stats')
       + list(dates, 'detail-stats detail-dates')
       + (estimated ? '<p class="detail-note">≈ estimated where the recipe left a value blank. Estimates are used only on this map.</p>' : '')
@@ -951,10 +950,6 @@ export function startBrewMap(root: HTMLElement): void {
       applyLayout();
     });
   }
-  colorSelect.addEventListener('change', () => {
-    colorMode = colorSelect.value as ColorMode;
-    paintNodes();
-  });
   linksToggle.addEventListener('change', updateClasses);
   for (const box of leafBoxes) box.addEventListener('change', applyFilters);
   for (const box of groupBoxes) {
@@ -971,6 +966,16 @@ export function startBrewMap(root: HTMLElement): void {
       applyFilters();
     });
   });
+  // Collapsing a style group hides every row below it.
+  for (const toggle of treeToggles) {
+    toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+      const collapsed = treeToggles
+        .filter((other) => other.getAttribute('aria-expanded') === 'false')
+        .map((other) => other.dataset.toggle + ' › ');
+      for (const item of treeItems) item.hidden = collapsed.some((prefix) => item.dataset.key!.startsWith(prefix));
+    });
+  }
   detail.addEventListener('click', (event) => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-index]') : null;
     if (button) select(views[Number(button.dataset.index)], true);

@@ -34,8 +34,8 @@ export interface FeatureDef {
 export interface MapData {
   nodes: MapNode[];
   similarity: number[][];
-  // Every style in hierarchy order, with its colour.
-  styles: { name: string; color: string }[];
+  // Every style name in hierarchy order.
+  styles: string[];
   statusColors: Record<string, string>;
   features: FeatureDef[];
   defaultFeatures: string[];

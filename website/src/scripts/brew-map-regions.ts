@@ -12,7 +12,7 @@ const CORNER_RADIUS = 14;
 // Rice wine and mead have no beer colour, so their regions use the colour of the drink.
 const ROOT_COLORS: Record<string, string> = { 'Rice Wine': '#b8ad97', Mead: '#d49a2a' };
 // Texture of each category, defined as SVG patterns on the map page.
-const ROOT_TEXTURES: Record<string, string> = { Beer: 'bubbles', 'Rice Wine': 'grains', Mead: 'honeycomb' };
+const ROOT_TEXTURES: Record<string, string> = { Beer: 'hops', 'Rice Wine': 'grains', Mead: 'honeycomb' };
 const NO_COLOR = '#c8a165';
 
 interface Region {

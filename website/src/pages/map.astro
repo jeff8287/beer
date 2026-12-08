@@ -16,11 +16,6 @@ const recipes = (await getCollection('recipes')).sort(compareRecipes);
 const effective = recipes.map(effectiveRecipe);
 const similarity = similarityMatrix(effective).map((row) => row.map((value) => Number(value.toFixed(3))));
 
-const palette = [
-  '#4e79a7', '#f28e2b', '#e15759', '#59a14f', '#b07aa1', '#9c755f', '#edc948',
-  '#76b7b2', '#ff9da7', '#1b9e77', '#d95f02', '#7570b3', '#e7298a', '#66a61e',
-];
-
 // Styles in the order of the style hierarchy. Styles missing from it come last.
 const taxonomyOrder = Object.keys(styleTaxonomy);
 const orderOf = (style: string) => (taxonomyOrder.includes(style) ? taxonomyOrder.indexOf(style) : taxonomyOrder.length);
@@ -32,8 +27,7 @@ for (const recipe of effective) {
   styleCounts.set(name, entry);
 }
 const styles = [...styleCounts.values()]
-  .sort((a, b) => orderOf(a.name) - orderOf(b.name) || a.name.localeCompare(b.name))
-  .map((style, index) => ({ ...style, color: palette[index % palette.length] }));
+  .sort((a, b) => orderOf(a.name) - orderOf(b.name) || a.name.localeCompare(b.name));
 
 // The style filter as a tree of categories and groups with the styles as leaves.
 interface FilterRow {
@@ -42,7 +36,6 @@ interface FilterRow {
   depth: number;
   count: number;
   style?: string;
-  color?: string;
   children: FilterRow[];
 }
 const filterTree: FilterRow[] = [];
@@ -56,15 +49,21 @@ for (const style of styles) {
       siblings.push(row);
     }
     row.count += style.count;
-    if (depth === style.path.length - 1) {
-      row.style = style.name;
-      row.color = style.color;
-    }
+    if (depth === style.path.length - 1) row.style = style.name;
     siblings = row.children;
   });
 }
 const flatten = (rows: FilterRow[]): FilterRow[] => rows.flatMap((row) => [row, ...flatten(row.children)]);
 const filterRows = flatten(filterTree);
+// The style tree opens down to the style families (Beer › Ale › IPA). Deeper rows wait behind their toggles.
+const OPEN_DEPTH = 2;
+
+// Batches the brewer can pour now come first, then the ones still fermenting.
+const statusLegend = ['ready', 'fermenting', 'conditioning', 'planned', 'archived'].map((status) => ({
+  status,
+  color: statusColors[status],
+  count: recipes.filter((recipe) => recipe.data.status === status).length,
+}));
 
 const features = [
   { id: 'abv', label: 'Strength', unit: '% ABV', hint: 'Alcohol by volume', digits: 1, estimatedBy: ['abv'] },
@@ -116,7 +115,8 @@ const nodes = await Promise.all(recipes.map(async (recipe, index) => {
     status: d.status,
     liters: d.batch_size_liters,
     url: base + recipe.id + '/',
-    thumb: image ? (await getImage({ src: image, width: 112, height: 112, fit: 'cover', format: 'webp' })).src : null,
+    // Square crops around the subject, made by pages/map/thumbs.
+    thumb: imagePath ? base + 'map/thumbs/' + recipe.id + '.webp' : null,
     photo: image ? (await getImage({ src: image, width: Math.min(image.width, 560), format: 'webp' })).src : null,
     search: [d.name, ...path, d.brew_date, d.status, ...ingredientNames].join(' ').toLowerCase(),
     srmColor: stats.srm != null ? srmToColor(stats.srm) : null,
@@ -130,12 +130,11 @@ const nodes = await Promise.all(recipes.map(async (recipe, index) => {
 const mapData = JSON.stringify({
   nodes,
   similarity,
-  styles: styles.map(({ name, color }) => ({ name, color })),
+  styles: styles.map((style) => style.name),
   statusColors,
   features,
   defaultFeatures,
 }).replace(/</g, '\\u003c');
-const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
 ---
 
 <Base title="Brew Map" description="Every batch on a map by style, similarity, flavor and brewing timeline">
@@ -163,14 +162,6 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
           <input id="map-search" type="search" placeholder="Search name, style, hop, malt, yeast (/)" autocomplete="off" />
         </label>
         <span class="map-match-count" aria-live="polite"></span>
-        <label class="map-option">
-          Color
-          <select id="map-color">
-            <option value="style">Style</option>
-            <option value="srm">Beer color (SRM)</option>
-            <option value="status">Status</option>
-          </select>
-        </label>
         <label class="map-option" data-for-view="similarity" hidden><input id="map-links" type="checkbox" checked /> Similarity links</label>
       </div>
 
@@ -194,11 +185,14 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
             <pattern id="map-dots" width="40" height="40" patternUnits="userSpaceOnUse">
               <circle cx="20" cy="20" r="1.3" />
             </pattern>
-            <pattern id="region-texture-bubbles" class="region-pattern" width="26" height="26" patternUnits="userSpaceOnUse">
-              <circle cx="6" cy="7" r="2.4" />
-              <circle cx="18" cy="17" r="3.4" />
-              <circle cx="20" cy="5" r="1.3" />
-              <circle cx="7" cy="21" r="1.1" />
+            <!-- Two hop cones with scales, a stem and a leaf, turned different ways so the tiling reads less like a grid. -->
+            <pattern id="region-texture-hops" class="region-pattern region-pattern-hops" width="64" height="58" patternUnits="userSpaceOnUse">
+              <g transform="translate(14 17) rotate(-18)">
+                <path d="M0 -8 C4 -7.5 6.2 -3.5 5.8 1 C5.4 5 3 8.2 0 9.5 C-3 8.2 -5.4 5 -5.8 1 C-6.2 -3.5 -4 -7.5 0 -8 Z M-4.2 -4.6 Q-2 -2 0 -4.4 Q2 -2 4.2 -4.6 M-5.6 0 Q-2.8 3.2 0 0.4 Q2.8 3.2 5.6 0 M-4.6 4.6 Q-2.3 7.4 0 5 Q2.3 7.4 4.6 4.6 M0 -8 Q0.6 -11.5 3.2 -13 M1.6 -11.8 Q5.5 -13.8 8 -10.6 Q4.4 -9.2 1.6 -11.8 Z" />
+              </g>
+              <g transform="translate(46 43) rotate(22) scale(0.85)">
+                <path d="M0 -8 C4 -7.5 6.2 -3.5 5.8 1 C5.4 5 3 8.2 0 9.5 C-3 8.2 -5.4 5 -5.8 1 C-6.2 -3.5 -4 -7.5 0 -8 Z M-4.2 -4.6 Q-2 -2 0 -4.4 Q2 -2 4.2 -4.6 M-5.6 0 Q-2.8 3.2 0 0.4 Q2.8 3.2 5.6 0 M-4.6 4.6 Q-2.3 7.4 0 5 Q2.3 7.4 4.6 4.6 M0 -8 Q0.6 -11.5 3.2 -13 M1.6 -11.8 Q5.5 -13.8 8 -10.6 Q4.4 -9.2 1.6 -11.8 Z" />
+              </g>
             </pattern>
             <pattern id="region-texture-grains" class="region-pattern" width="20" height="16" patternUnits="userSpaceOnUse">
               <ellipse cx="5" cy="4.5" rx="3.2" ry="1.7" transform="rotate(-25 5 4.5)" />
@@ -234,14 +228,21 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
     </div>
 
     <aside class="map-side">
-      <section class="map-detail" aria-live="polite">
-        <h2>Explore</h2>
-        <ul class="map-help">
-          <li>Scroll, pinch or double-click to zoom</li>
-          <li>Drag the background to pan, or to turn the 3D flavor cube</li>
-          <li>Click a batch for details, double-click to open it</li>
-          <li>Style: zoom in to open sub-styles, click a group name to zoom to it</li>
-          <li>Keys: + − zoom, arrows pan or turn, 0 fit, / search</li>
+      <section class="map-detail" aria-live="polite"></section>
+
+      <section class="map-legend">
+        <h2>Status</h2>
+        <ul class="status-legend">
+          {statusLegend.map(({ status, color, count }) => (
+            <li class={'status-' + status} style={'--status:' + color}>
+              <svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true">
+                <circle class="node-status-ring" r="12" />
+                <circle class="node-ring" r="8" />
+              </svg>
+              <span class="status-name">{status}</span>
+              <span class="style-count">{count}</span>
+            </li>
+          ))}
         </ul>
       </section>
 
@@ -261,21 +262,6 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
           <li><svg width="46" height="16" aria-hidden="true"><rect class="tl-drinking legend-drinking" x="3" y="2" width="40" height="12" rx="6" mask="url(#tl-fade)" /></svg>Still being drunk</li>
         </ul>
       </section>
-      <section class="map-legend" data-legend="srm" hidden>
-        <h2>Beer color</h2>
-        <div class="srm-bar" style={'background: linear-gradient(to right, ' + srmGradient + ')'}></div>
-        <p class="srm-scale"><span>Pale</span><span>Dark</span></p>
-        <p><span class="map-swatch no-data"></span>No SRM recorded</p>
-      </section>
-      <section class="map-legend" data-legend="status" hidden>
-        <h2>Status</h2>
-        <ul>
-          {Object.entries(statusColors).map(([status, color]) => (
-            <li><span class="map-swatch" style={'background:' + color}></span>{status}</li>
-          ))}
-        </ul>
-      </section>
-
       <section class="map-filters">
         <div class="map-filters-head">
           <h2>Styles</h2>
@@ -284,12 +270,22 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
         </div>
         <ul class="style-tree">
           {filterRows.map((row) => (
-            <li style={'--depth:' + row.depth}>
+            <li style={'--depth:' + row.depth} data-key={row.key} hidden={row.depth > OPEN_DEPTH}>
+              {row.style
+                ? <span class="tree-toggle-space"></span>
+                : (
+                  <button
+                    type="button"
+                    class="tree-toggle"
+                    data-toggle={row.key}
+                    aria-expanded={row.depth < OPEN_DEPTH ? 'true' : 'false'}
+                    aria-label={'Show styles under ' + row.name}
+                  ></button>
+                )}
               <label>
                 {row.style
                   ? <input type="checkbox" data-style={row.style} data-path={row.key} checked />
                   : <input type="checkbox" data-group={row.key} checked />}
-                {row.color && <span class="map-swatch" style={'background:' + row.color}></span>}
                 <span class={row.style ? 'style-name' : 'style-name is-group'}>{row.name}</span>
                 <span class="style-count">{row.count}</span>
               </label>
@@ -356,7 +352,6 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
   .map-match-count { color: #444; min-width: 5rem; }
   .map-option { display: inline-flex; align-items: center; gap: 0.35rem; color: #333; }
   .map-option[hidden] { display: none; }
-  .map-option select { font: inherit; padding: 0.25rem; border: 1px solid #cdbfae; border-radius: 4px; background: #fff; }
 
   .map-features {
     display: flex;
@@ -427,9 +422,27 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
   .map-node { cursor: pointer; outline: none; transition: opacity 0.35s; }
   .map-node.is-hidden { opacity: 0; pointer-events: none; }
   .map-node.is-dim { opacity: 0.18; }
-  .node-fill { fill-opacity: 0.85; transition: fill 0.3s; }
-  .node-ring { fill: none; stroke-width: 3.5; transition: stroke 0.3s; }
+  .node-fill { fill: var(--status); fill-opacity: 0.85; }
+  .node-ring { fill: none; stroke: var(--status); stroke-width: 2.5; }
   .map-node.is-estimated .node-ring { stroke-dasharray: 5 3.5; }
+  /* Ready batches stand out most with a thick double ring and a check badge, fermenting ones next with a
+     slowly pulsing outer ring. */
+  .node-status-ring { display: none; fill: none; stroke: var(--status); }
+  .status-ready .node-ring { stroke-width: 6; }
+  .status-ready .node-status-ring { display: inline; stroke-width: 2.5; }
+  .status-fermenting .node-ring { stroke-width: 4.5; }
+  .status-fermenting .node-status-ring { display: inline; stroke-width: 3; animation: status-pulse 1.8s ease-in-out infinite; }
+  .status-planned .node-ring, .status-archived .node-ring { stroke-opacity: 0.8; }
+  .node-badge circle { fill: var(--status); stroke: #fffdf8; stroke-width: 2; }
+  .node-badge path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .map-node.status-ready .node-label { fill: #17643a; font-weight: 700; }
+  @keyframes status-pulse {
+    0%, 100% { stroke-opacity: 0.15; }
+    50% { stroke-opacity: 0.8; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status-fermenting .node-status-ring { animation: none; stroke-opacity: 0.5; }
+  }
   .node-halo { fill: none; stroke: #8b4513; stroke-width: 2.5; opacity: 0; transition: opacity 0.2s; }
   .map-node:hover .node-halo,
   .map-node:focus-visible .node-halo,
@@ -468,6 +481,7 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
   .map-region.depth-3 .region-shape { fill-opacity: 0.1; stroke-width: 1.3; stroke-opacity: 0.8; stroke-dasharray: 0.5 4; stroke-linecap: round; }
   .region-pattern circle, .region-pattern ellipse { fill: #6b4a2a; fill-opacity: 0.09; }
   .region-pattern-lines path { fill: none; stroke: #8a5a10; stroke-opacity: 0.14; stroke-width: 1; }
+  .region-pattern-hops path { fill: none; stroke: #4f6b1a; stroke-opacity: 0.22; stroke-width: 1; stroke-linejoin: round; }
   .region-label {
     font-weight: 700;
     paint-order: stroke;
@@ -560,7 +574,7 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
   .map-side h2 { font-size: 1rem; color: #8b4513; margin-bottom: 0.4rem; }
   .map-side ul { list-style: none; }
   .map-side section[hidden] { display: none; }
-  .map-help li { color: #333; margin-bottom: 0.25rem; }
+  .map-detail:empty { display: none; }
   .map-swatch {
     display: inline-block;
     flex: none;
@@ -570,10 +584,12 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
     margin-right: 0.45rem;
     vertical-align: -0.05rem;
   }
-  .map-swatch.no-data { background: #b5aca0; }
-  .srm-bar { height: 0.7rem; border-radius: 4px; }
-  .srm-scale { display: flex; justify-content: space-between; color: #444; font-size: 0.8rem; margin-bottom: 0.3rem; }
   .map-legend li { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; color: #333; }
+  .status-legend li { margin-bottom: 0; }
+  .status-legend svg { flex: none; }
+  .status-name { flex: 1; text-transform: capitalize; }
+  .status-legend .status-ready .status-name { font-weight: 700; color: #17643a; }
+  .status-legend .status-fermenting .status-name { font-weight: 600; color: #8a4510; }
   .legend-line { display: flex; align-items: center; gap: 0.5rem; color: #333; }
   .legend-estimated { fill: none; stroke: #8b4513; stroke-width: 2.5; stroke-dasharray: 4 3; }
   .legend-drinking { fill: #d17000; stroke: #d17000; }
@@ -619,8 +635,29 @@ const srmGradient = [2, 4, 6, 10, 17, 24, 35, 70].map(srmToColor).join(', ');
     cursor: pointer;
   }
   .style-tree { margin-top: 0.4rem; }
-  .style-tree li { padding-left: calc(var(--depth) * 0.9rem); }
-  .map-filters label { display: flex; align-items: center; padding: 0.12rem 0; cursor: pointer; }
+  .style-tree li { display: flex; align-items: center; padding-left: calc(var(--depth) * 0.9rem); }
+  .style-tree li[hidden] { display: none; }
+  .tree-toggle, .tree-toggle-space { flex: none; width: 1.3rem; height: 1.3rem; }
+  .tree-toggle {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: #5a3a1e;
+    cursor: pointer;
+  }
+  .tree-toggle::before {
+    content: '';
+    border-left: 5px solid currentColor;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    transition: transform 0.15s;
+  }
+  .tree-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
+  .tree-toggle:hover { background: #fff3dc; }
+  .map-filters label { flex: 1; display: flex; align-items: center; padding: 0.12rem 0; cursor: pointer; }
   .map-filters input { margin-right: 0.45rem; accent-color: #8b4513; }
   .style-name { flex: 1; color: #1a1a1a; }
   .style-name.is-group { font-weight: 700; color: #5a3a1e; }
