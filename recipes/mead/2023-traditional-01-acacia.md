@@ -31,6 +31,7 @@ photos:
   - 2023-traditional-01-acacia/20230131_224611.jpg
   - 2023-traditional-01-acacia/20230131_232738.jpg
 show_body: true
+body_position: intro
 tags:
   - mead
   - honey

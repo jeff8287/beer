@@ -27,7 +27,19 @@ export async function getStaticPaths() {
 const { recipe, familyStyle, familySize } = Astro.props;
 const d = recipe.data;
 const base = import.meta.env.BASE_URL;
-const { Content } = d.show_body ? await render(recipe) : { Content: null };
+// The recipe body, when shown. With body_position intro, the part before its first heading introduces the
+// drink under the title, and the rest stays in the collapsed brewing details. A body without headings is
+// all introduction. Each part renders through render(), which also resolves the images inside it.
+const bodyHtml = d.show_body ? recipe.rendered?.html ?? '' : '';
+let introEnd = 0;
+if (d.body_position === 'intro') {
+  const firstHeading = bodyHtml.search(/<h[1-6][\s>]/);
+  introEnd = firstHeading === -1 ? bodyHtml.length : firstHeading;
+}
+const renderBody = async (html: string) =>
+  html.trim() ? (await render({ ...recipe, rendered: { ...recipe.rendered!, html } })).Content : null;
+const Intro = await renderBody(bodyHtml.slice(0, introEnd));
+const Content = await renderBody(bodyHtml.slice(introEnd));
 const photos = await Promise.all(
   d.photos.map(async (photo: string) => ({ photo, image: await loadPhoto(photo) })),
 );
@@ -57,7 +69,7 @@ const detailSections = [
   d.process && 'Process',
   packaging && 'Packaging',
   d.gravity_readings.length > 0 && 'Gravity',
-  (d.brew_notes || (Content && d.body_position !== 'intro')) && 'Brew notes',
+  (d.brew_notes || Content) && 'Brew notes',
 ].filter(Boolean);
 ---
 
@@ -100,9 +112,9 @@ const detailSections = [
       )}
     </header>
 
-    {Content && d.body_position === 'intro' && (
+    {Intro && (
       <section class="body intro">
-        <Content />
+        <Intro />
       </section>
     )}
 
@@ -162,7 +174,7 @@ const detailSections = [
         <small>{detailSections.join(' · ')}</small>
       </summary>
 
-      {Content && d.body_position === 'top' && (
+      {Content && d.body_position !== 'bottom' && (
         <section class="body">
           <Content />
         </section>

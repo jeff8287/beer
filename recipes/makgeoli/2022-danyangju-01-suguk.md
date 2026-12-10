@@ -30,6 +30,7 @@ photos:
   - 2022-danyangju-01-suguk/20221213_233934.jpg
   - 2022-danyangju-01-suguk/20221213_235617.jpg
 show_body: true
+body_position: intro
 tags:
   - makgeoli
   - 전통주

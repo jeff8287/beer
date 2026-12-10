@@ -65,6 +65,7 @@ photos:
   - 2021-pumpkin-ale-01/20211009_224450.jpg
   - 2021-pumpkin-ale-01/20211010_000746.jpg
 show_body: true
+body_position: intro
 tags:
   - beer
   - pumpkin-ale

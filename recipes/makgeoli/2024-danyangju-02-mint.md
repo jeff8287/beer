@@ -34,6 +34,7 @@ photos:
   - 2024-danyangju-02-mint/20240224_123436.jpg
   - 2024-danyangju-02-mint/20240303_210949.jpg
 show_body: true
+body_position: intro
 tags:
   - makgeoli
   - 전통주
