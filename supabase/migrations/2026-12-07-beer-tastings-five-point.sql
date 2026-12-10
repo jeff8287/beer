@@ -2,7 +2,8 @@
 -- overall 10) to the 5-point scale of supabase/beer_tastings.sql. Run once, in one transaction:
 --   supabase db query --linked -f supabase/migrations/2026-12-07-beer-tastings-five-point.sql
 -- Each old score becomes score / maximum x 5, rounded to 0.1. Overall impression becomes the rating.
--- The rows as they were stay in beer_tastings_backup_bjcp_points.
+-- The rows as they were are copied to beer_tastings_backup_bjcp_points first. On the shared project
+-- the backup was dropped on 2026-12-11, after the converted row was checked.
 
 begin;
 

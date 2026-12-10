@@ -49,6 +49,7 @@ thumbnail: 2021-weizen-01-bungeoppang/thumbnail.webp
 photos:
   - 2021-weizen-01-bungeoppang/pour-01.png
 show_body: true
+body_position: intro
 tags:
   - beer
   - weizen

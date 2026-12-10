@@ -57,7 +57,7 @@ const detailSections = [
   d.process && 'Process',
   packaging && 'Packaging',
   d.gravity_readings.length > 0 && 'Gravity',
-  (d.brew_notes || Content) && 'Brew notes',
+  (d.brew_notes || (Content && d.body_position !== 'intro')) && 'Brew notes',
 ].filter(Boolean);
 ---
 
@@ -99,6 +99,12 @@ const detailSections = [
         </div>
       )}
     </header>
+
+    {Content && d.body_position === 'intro' && (
+      <section class="body intro">
+        <Content />
+      </section>
+    )}
 
     {photos.length > 0 && (
       <section class="photos">
@@ -156,7 +162,7 @@ const detailSections = [
         <small>{detailSections.join(' · ')}</small>
       </summary>
 
-      {Content && d.body_position !== 'bottom' && (
+      {Content && d.body_position === 'top' && (
         <section class="body">
           <Content />
         </section>
@@ -481,6 +487,7 @@ const detailSections = [
   .brew-details > summary small { color: #555; font-size: 0.9rem; }
   .brew-details[open] > summary { margin-bottom: 0.75rem; }
   .body { border-top: 1px solid #e0d5c7; padding-top: 1rem; }
+  .intro { border-top: none; padding-top: 0; }
   .body :global(h1) { font-size: 1.5rem; color: #8b4513; margin-top: 1.5rem; }
   .body :global(h2) { font-size: 1.3rem; color: #8b4513; border-bottom: 1px solid #e0d5c7; padding-bottom: 0.3rem; margin: 1.5rem 0 0.75rem; }
   .body :global(h3) { font-size: 1.05rem; color: #555; margin: 1rem 0 0.4rem; }

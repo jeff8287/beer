@@ -102,6 +102,7 @@ photos:
   - 2026-apa-01-rawr/brew-day-01.jpg
   - 2026-apa-01-rawr/logo.jpeg
 show_body: true
+body_position: intro
 tags:
   - beer
   - apa

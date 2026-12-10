@@ -164,7 +164,10 @@ const recipes = defineCollection({
     // Card and map image; recipe pages keep showing `photos`.
     thumbnail: z.string().optional(),
     show_body: z.boolean().optional().default(false),
-    body_position: z.enum(['top', 'bottom']).optional().default('top'),
+    // Where the body shows on the recipe page. top and bottom keep it inside the collapsed brewing details,
+    // before or after the structured sections. intro is for a body that introduces the drink, shown under
+    // the title outside the collapsed details.
+    body_position: z.enum(['top', 'bottom', 'intro']).optional().default('top'),
     tags: z.array(z.string()),
   }).superRefine((d, context) => {
     // A tasting scores the recipe's own two style traits, so every hexagon has the same six corners.
