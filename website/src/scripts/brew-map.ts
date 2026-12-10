@@ -79,6 +79,12 @@ function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
+// Moves a #rrggbb colour towards white (target 255) or black (target 0) by an amount from 0 to 1.
+function mixColor(hex: string, target: number, amount: number): string {
+  const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  return 'rgb(' + channels.map((value) => Math.round(value + (target - value) * amount)).join(',') + ')';
+}
+
 // The open map comes from the address hash, such as /map/#flavor. Without one it is the Style map.
 function viewFromHash(): MapView {
   const name = window.location.hash.slice(1) as MapView;
@@ -150,7 +156,13 @@ export function startBrewMap(root: HTMLElement): void {
     const fill = svgElement('circle', { class: 'node-fill', r: radius });
     const ring = svgElement('circle', { class: 'node-ring', r: radius });
     // Ready and fermenting batches get a second ring outside the first, styled per status in the page CSS.
-    disc.append(svgElement('circle', { class: 'node-halo', r: radius + 9 }), svgElement('circle', { class: 'node-status-ring', r: radius + 5 }), fill);
+    // In the 3D flavor view a band of background colour under the rings keeps each batch apart from the ones behind it.
+    disc.append(
+      svgElement('circle', { class: 'node-gap', r: radius }),
+      svgElement('circle', { class: 'node-halo', r: radius + 9 }),
+      svgElement('circle', { class: 'node-status-ring', r: radius + 5 }),
+      fill,
+    );
     if (node.thumb) {
       const clip = svgElement('clipPath', { id: 'map-clip-' + index });
       clip.append(svgElement('circle', { r: radius - 2 }));
@@ -165,7 +177,21 @@ export function startBrewMap(root: HTMLElement): void {
         'clip-path': 'url(#map-clip-' + index + ')',
       }));
     }
-    disc.append(ring);
+    // In the 3D flavor view a glossy bead in the beer's colour covers the picture, which shows again on hover.
+    // A veil of background colour over both fades farther batches without fading their status rings.
+    if (node.srmColor) {
+      const gradient = svgElement('radialGradient', { id: 'map-bead-' + index, cx: 0.42, cy: 0.38, r: 0.62, fx: 0.34, fy: 0.27 });
+      const stops: [number, string][] = [
+        [0, mixColor(node.srmColor, 255, 0.85)],
+        [0.2, mixColor(node.srmColor, 255, 0.35)],
+        [0.55, node.srmColor],
+        [1, mixColor(node.srmColor, 0, 0.4)],
+      ];
+      for (const [offset, color] of stops) gradient.append(svgElement('stop', { offset, 'stop-color': color }));
+      defs.append(gradient);
+      disc.append(svgElement('circle', { class: 'node-bead', r: radius, fill: 'url(#map-bead-' + index + ')' }));
+    }
+    disc.append(svgElement('circle', { class: 'node-veil', r: radius }), ring);
     if (node.status === 'ready') {
       const badge = svgElement('g', { class: 'node-badge', transform: 'translate(' + (radius * 0.72).toFixed(1) + ' ' + (-radius * 0.72).toFixed(1) + ')' });
       badge.append(svgElement('circle', { r: 9 }), svgElement('path', { d: 'M-4.2 0.2 L-1.2 3.2 L4.4 -2.8' }));
@@ -235,7 +261,7 @@ export function startBrewMap(root: HTMLElement): void {
       }
       moving = restoreScale() || moving;
     } else {
-      const turning = mode === 'flavor' && flavor.turn();
+      const turning = mode === 'flavor' && flavor.turn(now);
       moving = place(now) || turning;
     }
     const fit = fitView();
@@ -329,7 +355,7 @@ export function startBrewMap(root: HTMLElement): void {
     }
     if (mode === 'style') regions.render(camera.k / fitZoom);
     if (mode === 'flavor') {
-      flavor.render();
+      flavor.render(symbolScale);
       if (flavor.dimensions === 3) drawNearestLast();
       cullLabels();
     }
@@ -361,9 +387,9 @@ export function startBrewMap(root: HTMLElement): void {
   }
 
   // Flavor axis text matching selector, with its bounds in world units.
-  function axisTexts(selector: string): { text: SVGTextElement; bounds: Bounds }[] {
+  function axisTexts(selector: string): { text: SVGGraphicsElement; bounds: Bounds }[] {
     const origin = svg.getBoundingClientRect();
-    return [...flavorLayer.querySelectorAll<SVGTextElement>(selector)].map((text) => {
+    return [...flavorLayer.querySelectorAll<SVGGraphicsElement>(selector)].map((text) => {
       const rect = text.getBoundingClientRect();
       const bounds = {
         minX: (rect.left - origin.left - camera.x) / camera.k,
@@ -375,15 +401,15 @@ export function startBrewMap(root: HTMLElement): void {
     });
   }
 
-  // Flavor values decide where batches sit, so text can collide. Axis titles always show. Batch labels follow
-  // in priority order, left out where they would cover a title, a label already shown or another batch.
-  // Axis ticks come last and give way to all of these and to each other.
+  // Flavor values decide where batches sit, so text can collide. Axis titles and the focused batch's axis values
+  // always show. Batch labels follow in priority order, left out where they would cover a title, a label already
+  // shown or another batch. Axis ticks come last and give way to all of these and to each other.
   function cullLabels() {
     const searching = search.value.trim() !== '';
     const active = views.filter((view) => view.active);
     const rank = (view: NodeView) => (view === selected ? 4 : 0) + (searching && view.matches ? 2 : 0) + view.scale;
     const discs = active.map((view) => ({ view, bounds: discBounds(view) }));
-    const shown = axisTexts('.fl-title').map(({ bounds }) => bounds);
+    const shown = axisTexts('.fl-title, .fl-focus:not(.is-hidden) .fl-value').map(({ bounds }) => bounds);
     for (const view of [...active].sort((a, b) => rank(b) - rank(a))) {
       const bounds = labelBounds(view);
       const covered = shown.some((other) => overlaps(bounds, other))
@@ -534,6 +560,8 @@ export function startBrewMap(root: HTMLElement): void {
       link.line.classList.toggle('is-base', visible && link.base && linksToggle.checked);
       link.line.classList.toggle('is-active', visible && touchesFocus);
     }
+    // The cube shows the stem and axis values of the batch under the pointer, or else of the selected one.
+    if (flavor.focus(mode === 'flavor' ? focus : null)) requestFrame();
   }
 
   // Rebuilds the current view for the enabled styles.
@@ -560,6 +588,7 @@ export function startBrewMap(root: HTMLElement): void {
       regions.build(views, data.styles, frame);
     }
     if (mode === 'flavor') flavor.build(views, chosen);
+    root.classList.toggle('is-cube', mode === 'flavor' && flavor.dimensions === 3);
     if (mode === 'timeline') timeline.build(views, colorOf);
     const missing = chosen.filter((feature) => unplaced.some((view) => view.node.features[feature.id] == null));
     featureNote.textContent = unplaced.length > 0
@@ -774,7 +803,9 @@ export function startBrewMap(root: HTMLElement): void {
       return;
     }
     const rotating = mode === 'flavor' && flavor.dimensions === 3;
-    if (!rotating) stopCameraMotion();
+    // Taking hold of the cube stops its turning.
+    if (rotating) flavor.stopTurning();
+    else stopCameraMotion();
     gesture = { kind: rotating ? 'rotate' : 'pan', last: point, start: point, moved: false, pressed, region: regionOf(event.target) };
     stage.classList.add('is-panning');
   });

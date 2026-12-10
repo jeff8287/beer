@@ -15,6 +15,12 @@ export const FLAVOR_SCALE = 0.6;
 const DEFAULT_ANGLES = { yaw: -0.62, pitch: 0.38 };
 const PITCH_LIMIT = 1.3;
 const TURN_EASE = 0.1;
+// The first time the cube opens it makes one full turn on its way to the starting angle, taking this long.
+const SPIN_MS = 3600;
+// Distance from the cube's centre to a corner, the farthest any batch can be from the middle of the view.
+const CUBE_DEPTH = CUBE_HALF * Math.sqrt(3);
+// How much of a batch's bead shows at the far corner of the cube. Nearer beads show more, all of it at the near corner.
+const FAR_FADE = 0.5;
 // Steps of the force layout that nudge overlapping batches apart in the 2D plot.
 const SETTLE_STEPS = 160;
 // Batches with the same three values are spread around a circle this wide.
@@ -22,6 +28,8 @@ const TIE_SPREAD = 14;
 
 type Point3 = { x: number; y: number; z: number };
 type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
+// Stem, guide lines and axis value labels of the batch under the pointer or selected.
+type FocusParts = { group: SVGGElement; stem: SVGLineElement; guides: SVGLineElement[]; values: SVGGElement[] };
 
 interface Axis {
   feature: FeatureDef;
@@ -39,6 +47,13 @@ function tickText(feature: FeatureDef, value: number): string {
   return String(Number(formatFeature(feature, value)));
 }
 
+function setLine(element: SVGLineElement, a: { x: number; y: number }, b: { x: number; y: number }) {
+  element.setAttribute('x1', a.x.toFixed(1));
+  element.setAttribute('y1', a.y.toFixed(1));
+  element.setAttribute('x2', b.x.toFixed(1));
+  element.setAttribute('y2', b.y.toFixed(1));
+}
+
 // The flavor view: batches placed by one, two or three flavor features as a strip, a scatter plot or a rotatable cube.
 export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   let axes: Axis[] = [];
@@ -49,7 +64,14 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   let cubeParts: (() => void)[] = [];
   let angles = { ...DEFAULT_ANGLES };
   let goal = { ...DEFAULT_ANGLES };
-  let drawnAngles = '';
+  // Start time of the first opening turn while it runs.
+  let spinStart: number | null = null;
+  let hasSpun = false;
+  // How much the map shrinks batch circles at the current zoom, so shadows match the circles above them.
+  let symbolScale = 1;
+  let drawnKey = '';
+  let focused: NodeView | null = null;
+  let focusParts: FocusParts | null = null;
 
   function fraction(axis: Axis, view: NodeView): number {
     return (view.node.features[axis.feature.id]! - axis.lo) / (axis.hi - axis.lo);
@@ -121,14 +143,7 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   function cubeLine(from: Point3, to: Point3, className: string) {
     const element = svgElement('line', { class: className });
     layer.append(element);
-    cubeParts.push(() => {
-      const a = toScreen(from);
-      const b = toScreen(to);
-      element.setAttribute('x1', a.x.toFixed(1));
-      element.setAttribute('y1', a.y.toFixed(1));
-      element.setAttribute('x2', b.x.toFixed(1));
-      element.setAttribute('y2', b.y.toFixed(1));
-    });
+    cubeParts.push(() => setLine(element, toScreen(from), toScreen(to)));
   }
 
   function cubeText(content: string, at: Point3, className: string, anchor: string) {
@@ -139,6 +154,32 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       element.setAttribute('x', point.x.toFixed(1));
       element.setAttribute('y', (point.y + 4).toFixed(1));
     });
+  }
+
+  // Shows the focused batch's three values on the axes, each on a dark label sized to its text.
+  function labelFocus() {
+    if (!focusParts) return;
+    focusParts.group.classList.toggle('is-hidden', !focused);
+    if (!focused) return;
+    const node = focused.node;
+    axes.forEach((axis, index) => {
+      const background = focusParts!.values[index].querySelector('rect')!;
+      const text = focusParts!.values[index].querySelector('text')!;
+      const approx = axis.feature.estimatedBy.some((field) => node.estimated.includes(field)) ? '≈' : '';
+      text.textContent = approx + formatFeature(axis.feature, node.features[axis.feature.id]!);
+      const box = text.getBBox();
+      background.setAttribute('x', (box.x - 5).toFixed(1));
+      background.setAttribute('y', (box.y - 2).toFixed(1));
+      background.setAttribute('width', (box.width + 10).toFixed(1));
+      background.setAttribute('height', (box.height + 4).toFixed(1));
+      background.setAttribute('rx', ((box.height + 4) / 2).toFixed(1));
+    });
+  }
+
+  // Stops the cube where it is, as when the user takes hold of it.
+  function stopTurning() {
+    spinStart = null;
+    goal = { ...angles };
   }
 
   function buildCube(active: NodeView[]) {
@@ -165,6 +206,21 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     // Floor grid and the twelve cube edges.
     for (const value of axes[0].ticks) cubeLine({ x: tickPosition(axes[0], value), y: -R, z: -R }, { x: tickPosition(axes[0], value), y: -R, z: R }, 'fl-grid');
     for (const value of axes[2].ticks) cubeLine({ x: -R, y: -R, z: tickPosition(axes[2], value) }, { x: R, y: -R, z: tickPosition(axes[2], value) }, 'fl-grid');
+    // A soft shadow under each batch on the floor. Higher batches cast wider, fainter shadows.
+    for (const [view, point] of points) {
+      const height = (point.y + R) / (2 * R);
+      const shadow = svgElement('ellipse', { class: 'fl-shadow', opacity: (1 - 0.65 * height).toFixed(2) });
+      layer.append(shadow);
+      cubeParts.push(() => {
+        const foot = toScreen({ x: point.x, y: -R, z: point.z });
+        const radius = view.radius * FLAVOR_SCALE * symbolScale * (0.8 + 0.9 * height) * foot.scale;
+        shadow.setAttribute('cx', foot.x.toFixed(1));
+        shadow.setAttribute('cy', foot.y.toFixed(1));
+        shadow.setAttribute('rx', radius.toFixed(1));
+        // A circle on the floor looks flattened by the sine of the angle the floor is seen at.
+        shadow.setAttribute('ry', (radius * Math.abs(Math.sin(angles.pitch))).toFixed(1));
+      });
+    }
     for (const a of [-R, R]) {
       for (const b of [-R, R]) {
         cubeLine({ x: -R, y: a, z: b }, { x: R, y: a, z: b }, 'fl-edge');
@@ -179,17 +235,54 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     cubeText(axisTitle(axes[0].feature), { x: 0, y: -R, z: R * 1.4 }, 'fl-title', 'middle');
     cubeText(axisTitle(axes[1].feature), { x: -R, y: R * 1.16, z: R }, 'fl-title', 'middle');
     cubeText(axisTitle(axes[2].feature), { x: R * 1.45, y: -R, z: 0 }, 'fl-title', 'start');
-    // A stem from each batch down to the floor shows its height.
-    for (const point of points.values()) {
+    // A faint stem from each batch down to its shadow shows its height. Farther batches fade.
+    for (const [view, point] of points) {
       cubeLine(point, { x: point.x, y: -R, z: point.z }, 'fl-stem');
-      const foot = svgElement('circle', { class: 'fl-foot', r: 2.5 });
-      layer.append(foot);
       cubeParts.push(() => {
-        const base = toScreen({ x: point.x, y: -R, z: point.z });
-        foot.setAttribute('cx', base.x.toFixed(1));
-        foot.setAttribute('cy', base.y.toFixed(1));
+        const nearness = Math.min(1, Math.max(0, (toScreen(point).depth + CUBE_DEPTH) / (2 * CUBE_DEPTH)));
+        view.group.style.setProperty('--fade', (FAR_FADE + (1 - FAR_FADE) * nearness).toFixed(2));
       });
     }
+
+    // The focused batch gets a solid stem and dashed guides to its value on each axis, placed where that
+    // axis has its ticks.
+    const group = svgElement('g', { class: 'fl-focus is-hidden' });
+    const parts: FocusParts = {
+      group,
+      stem: svgElement('line', { class: 'fl-stem-focus' }),
+      guides: [0, 1, 2, 3].map(() => svgElement('line', { class: 'fl-guide' })),
+      values: ['middle', 'end', 'start'].map((anchor) => {
+        const value = svgElement('g', { class: 'fl-value' });
+        value.append(svgElement('rect'), svgText('', { y: 4, 'text-anchor': anchor }));
+        return value;
+      }),
+    };
+    group.append(...parts.guides, parts.stem, ...parts.values);
+    layer.append(group);
+    focusParts = parts;
+    cubeParts.push(() => {
+      const point = focused ? points.get(focused) : undefined;
+      if (!point) return;
+      const foot = { x: point.x, y: -R, z: point.z };
+      const wall = { x: -R, y: point.y, z: point.z };
+      setLine(parts.stem, toScreen(point), toScreen(foot));
+      const guides: [Point3, Point3][] = [
+        [foot, { x: point.x, y: -R, z: R }],
+        [foot, { x: R, y: -R, z: point.z }],
+        [point, wall],
+        [wall, { x: -R, y: point.y, z: R }],
+      ];
+      guides.forEach(([from, to], index) => setLine(parts.guides[index], toScreen(from), toScreen(to)));
+      const valuePlaces = [
+        { x: point.x, y: -R, z: R * 1.14 },
+        { x: -R * 1.1, y: point.y, z: R },
+        { x: R * 1.12, y: -R, z: point.z },
+      ];
+      valuePlaces.forEach((place, index) => {
+        const screen = toScreen(place);
+        parts.values[index].setAttribute('transform', 'translate(' + screen.x.toFixed(1) + ' ' + screen.y.toFixed(1) + ')');
+      });
+    });
     // Fit the cube as seen from the starting angle. The fit stays put while the user turns the cube.
     const corners = [-R, R].flatMap((x) => [-R, R].flatMap((y) => [-R, R].map((z) => project({ x, y, z }, DEFAULT_ANGLES.yaw, DEFAULT_ANGLES.pitch, VIEW_DISTANCE))));
     extent = {
@@ -217,11 +310,19 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       placements.clear();
       points.clear();
       cubeParts = [];
-      drawnAngles = '';
+      drawnKey = '';
+      focused = null;
+      focusParts = null;
       // Entering 3D starts face-on, like the 2D plot, and swings round to an angled view.
+      // The first time, it makes a full turn on the way, unless the user prefers less motion.
       if (enteringCube) {
         angles = { yaw: 0, pitch: 0 };
         goal = { ...DEFAULT_ANGLES };
+        if (!hasSpun && !reducedMotion) {
+          hasSpun = true;
+          spinStart = performance.now();
+          goal = { yaw: DEFAULT_ANGLES.yaw - Math.PI * 2, pitch: DEFAULT_ANGLES.pitch };
+        }
       }
       if (active.length === 0) return;
       if (axes.length === 1) buildStrip(active);
@@ -236,9 +337,26 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       return { x: screen.x, y: screen.y, scale: FLAVOR_SCALE * screen.scale, depth: screen.depth };
     },
 
+    // Shows the stem and axis values of a batch in the cube, or of none. Returns true when that changes.
+    focus(view: NodeView | null): boolean {
+      const next = view && points.has(view) ? view : null;
+      if (next === focused) return false;
+      focused = next;
+      drawnKey = '';
+      labelFocus();
+      return true;
+    },
+
     // Eases the cube towards its target angles. Returns true while it is still turning.
-    turn(): boolean {
+    turn(now: number): boolean {
       if (axes.length !== 3) return false;
+      if (spinStart !== null) {
+        const progress = Math.min(1, (now - spinStart) / SPIN_MS);
+        const eased = (1 - Math.cos(Math.PI * progress)) / 2;
+        angles = { yaw: goal.yaw * eased, pitch: goal.pitch * eased };
+        if (progress < 1) return true;
+        spinStart = null;
+      }
       const yawLeft = goal.yaw - angles.yaw;
       const pitchLeft = goal.pitch - angles.pitch;
       if (Math.abs(yawLeft) < 0.001 && Math.abs(pitchLeft) < 0.001) {
@@ -250,15 +368,19 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       return true;
     },
 
+    stopTurning,
+
     rotate(yaw: number, pitch: number) {
+      stopTurning();
       goal = { yaw: goal.yaw + yaw, pitch: Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, goal.pitch + pitch)) };
       angles = { ...goal };
     },
 
-    render() {
-      const key = angles.yaw.toFixed(4) + ',' + angles.pitch.toFixed(4);
-      if (key === drawnAngles) return;
-      drawnAngles = key;
+    render(scale: number) {
+      const key = angles.yaw.toFixed(4) + ',' + angles.pitch.toFixed(4) + ',' + scale.toFixed(4);
+      if (key === drawnKey) return;
+      drawnKey = key;
+      symbolScale = scale;
       for (const update of cubeParts) update();
     },
 
