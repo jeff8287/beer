@@ -25,14 +25,16 @@ const copies = labelArtwork ? 3 : LABELS_PER_SHEET;
 // Whoever holds the bottle is drinking it, so the QR code opens the tasting form, which links to the recipe.
 const tasteUrl = new URL(base + 'taste/' + recipe.id + '/', Astro.site).href;
 const { abv, ibu, srm } = recipeStats(d);
-// Raster labels already include an ABV. Position each mask over only the digits in that artwork.
-const artworkAbvLayouts: Record<string, {
+// Layout details for the day and night artwork, including the original ABV and QR.
+const artworkLayouts: Record<string, {
   provisional: number;
   height: number;
   mask: { x: number; y: number; width: number; height: number };
   text: { x: number; y: number; size: number; length: number };
   background: string;
   color: string;
+  qrColor: string;
+  instagramUrl: string;
 }> = {
   '2026-american-ipa-01-sabro-single/bottle-label.webp': {
     provisional: 6.4,
@@ -41,6 +43,8 @@ const artworkAbvLayouts: Record<string, {
     text: { x: 1474, y: 148, size: 38, length: 77 },
     background: '#e3b14c',
     color: '#160f06',
+    qrColor: '#20170a',
+    instagramUrl: 'https://www.instagram.com/korea_beer_culture?avpt=aGdjcWd2NHYybnBx',
   },
   '2026-imperial-stout-02-ten-fidy/bottle-label.webp': {
     provisional: 8.3,
@@ -49,9 +53,11 @@ const artworkAbvLayouts: Record<string, {
     text: { x: 1469, y: 183, size: 44, length: 89 },
     background: '#0c061d',
     color: '#f8f6ff',
+    qrColor: '#fff8e4',
+    instagramUrl: 'https://www.instagram.com/korea_beer_culture?bqrl=aGdjcWd2NHYybnBx',
   },
 };
-const artworkAbv = d.bottle_label_image ? artworkAbvLayouts[d.bottle_label_image] : undefined;
+const artwork = d.bottle_label_image ? artworkLayouts[d.bottle_label_image] : undefined;
 const abvText = abv?.toLocaleString('en-US', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 15,
@@ -81,6 +87,19 @@ const qrSvg = await QRCode.toString(tasteUrl, {
   errorCorrectionLevel: 'M',
   color: { dark: '#000000', light: '#ffffff' },
 });
+const artworkLinks = artwork ? await Promise.all([
+  { label: 'Insta.', url: artwork.instagramUrl },
+  { label: 'Info.', url: new URL(recipePath, Astro.site).href },
+].map(async ({ label, url }) => ({
+  label,
+  url,
+  svg: await QRCode.toString(url, {
+    type: 'svg',
+    margin: 4,
+    errorCorrectionLevel: 'M',
+    color: { dark: artwork.qrColor, light: '#00000000' },
+  }),
+}))) : [];
 ---
 
 <Base
@@ -92,7 +111,7 @@ const qrSvg = await QRCode.toString(tasteUrl, {
     <a href={recipePath} class="label-back">&larr; Back to recipe</a>
     <h1>Bottle label</h1>
     {labelArtwork ? (
-      <p>Three 120 × 90 mm labels on A4. Print at 100% scale with margins set to none.{artworkAbv && abv == null && ' The ABV on the artwork is provisional.'}</p>
+      <p>Three 120 × 90 mm labels on A4. Print at 100% scale with margins set to none.{artwork && abv == null && ' The ABV on the artwork is provisional.'}</p>
     ) : (
       <p>
         Four 80 × 120 mm labels for 500 mL bottles on one A4 sheet. Print at 100% scale with margins set to none,
@@ -108,22 +127,35 @@ const qrSvg = await QRCode.toString(tasteUrl, {
         <div class="finished-label">
           <img
             src={labelArtwork}
-            alt={d.name + ' bottle label' + (artworkAbv && abvText ? ', ABV ' + abvText + '%' : '')}
+            alt={d.name + ' bottle label' + (artwork && abvText ? ', ABV ' + abvText + '%' : '')}
             width="1800"
-            height={artworkAbv?.height ?? 1350}
+            height={artwork?.height ?? 1350}
           />
-          {artworkAbv && abvText && abv !== artworkAbv.provisional && (
-            <svg class="artwork-abv" viewBox={`0 0 1800 ${artworkAbv.height}`} preserveAspectRatio="none" aria-hidden="true">
-              <rect {...artworkAbv.mask} fill={artworkAbv.background} />
+          {artwork && abvText && abv !== artwork.provisional && (
+            <svg class="artwork-abv" viewBox={`0 0 1800 ${artwork.height}`} preserveAspectRatio="none" aria-hidden="true">
+              <rect {...artwork.mask} fill={artwork.background} />
               <text
-                transform={`translate(${artworkAbv.text.x} ${artworkAbv.text.y}) rotate(-90)`}
+                transform={`translate(${artwork.text.x} ${artwork.text.y}) rotate(-90)`}
                 text-anchor="middle"
-                font-size={artworkAbv.text.size}
-                textLength={artworkAbv.text.length}
+                font-size={artwork.text.size}
+                textLength={artwork.text.length}
                 lengthAdjust="spacingAndGlyphs"
-                fill={artworkAbv.color}
+                fill={artwork.color}
               >{abvText}</text>
             </svg>
+          )}
+          {artwork && (
+            <>
+              <span class="artwork-qr-mask" style={{ background: artwork.background }} aria-hidden="true"></span>
+              <div class="artwork-codes" style={{ color: artwork.qrColor }}>
+                {artworkLinks.map(({ label, url, svg }) => (
+                  <a class="artwork-qr" href={url}>
+                    <span class="artwork-qr-name">{label}</span>
+                    <span class="artwork-qr-code" set:html={svg} aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </>
           )}
         </div>
       ) : (
@@ -220,6 +252,31 @@ const qrSvg = await QRCode.toString(tasteUrl, {
     font-family: "Avenir Next", "Century Gothic", "Trebuchet MS", sans-serif;
     font-weight: 400;
   }
+  .artwork-qr-mask {
+    position: absolute;
+    inset: 82% 1.8% 2.1% 86.4%;
+    pointer-events: none;
+  }
+  .artwork-codes {
+    position: absolute;
+    right: 1.55%;
+    bottom: 1.65%;
+    display: grid;
+    gap: 0.84mm;
+  }
+  .artwork-codes .artwork-qr {
+    display: grid;
+    width: 12mm;
+    color: inherit;
+    text-decoration: none;
+  }
+  .artwork-qr:focus-visible { outline: 1px solid currentColor; }
+  .artwork-qr-name {
+    margin-left: 1.068mm;
+    text-align: left;
+    font: 600 1.98mm/1 "Instrument Sans", "Avenir Next", "Apple SD Gothic Neo", sans-serif;
+  }
+  .artwork-qr-code, .artwork-qr-code svg { display: block; width: 100%; height: auto; }
 
   .bottle-label {
     box-sizing: border-box;
