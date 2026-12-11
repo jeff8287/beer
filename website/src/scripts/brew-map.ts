@@ -1,4 +1,5 @@
 import { ratingSummary } from '../data/tasting';
+import { createBeads } from './brew-map-beads';
 import { createFlavor } from './brew-map-flavor';
 import { tick } from './brew-map-layout';
 import { createRegions } from './brew-map-regions';
@@ -81,12 +82,6 @@ function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
-// Moves a #rrggbb colour towards white (target 255) or black (target 0) by an amount from 0 to 1.
-function mixColor(hex: string, target: number, amount: number): string {
-  const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
-  return 'rgb(' + channels.map((value) => Math.round(value + (target - value) * amount)).join(',') + ')';
-}
-
 // The open map comes from the address hash, such as /map/#flavor. Without one it is the Style map.
 function viewFromHash(): MapView {
   const name = window.location.hash.slice(1) as MapView;
@@ -144,6 +139,8 @@ export function startBrewMap(root: HTMLElement): void {
   // Where batches start from when the flavor or timeline view moves them to new places.
   const morphFrom = new Map<NodeView, Placement>();
   let morphStart = 0;
+  // Bead images of the 3D flavor view, with the pictures they wear.
+  const beadEntries: { image: SVGImageElement; source: string }[] = [];
 
   const views: NodeView[] = data.nodes.map((node, index) => {
     const radius = 22 + 12 * Math.sqrt(Math.min(node.liters, 40) / 40);
@@ -169,30 +166,14 @@ export function startBrewMap(root: HTMLElement): void {
       const clip = svgElement('clipPath', { id: 'map-clip-' + index });
       clip.append(svgElement('circle', { r: radius - 2 }));
       defs.append(clip);
-      disc.append(svgElement('image', {
-        href: node.thumb,
-        x: -radius,
-        y: -radius,
-        width: radius * 2,
-        height: radius * 2,
-        preserveAspectRatio: 'xMidYMid slice',
-        'clip-path': 'url(#map-clip-' + index + ')',
-      }));
+      const frame = { x: -radius, y: -radius, width: radius * 2, height: radius * 2, 'clip-path': 'url(#map-clip-' + index + ')' };
+      disc.append(svgElement('image', { ...frame, href: node.thumb, preserveAspectRatio: 'xMidYMid slice' }));
+      // In the 3D flavor view the picture is wrapped round a bead, which gives way to the flat picture on hover.
+      const bead = svgElement('image', { ...frame, class: 'node-bead', preserveAspectRatio: 'none' });
+      disc.append(bead);
+      beadEntries.push({ image: bead, source: node.thumb });
     }
-    // In the 3D flavor view a glossy bead in the beer's colour covers the picture, which shows again on hover.
-    // A veil of background colour over both fades farther batches without fading their status rings.
-    if (node.srmColor) {
-      const gradient = svgElement('radialGradient', { id: 'map-bead-' + index, cx: 0.42, cy: 0.38, r: 0.62, fx: 0.34, fy: 0.27 });
-      const stops: [number, string][] = [
-        [0, mixColor(node.srmColor, 255, 0.85)],
-        [0.2, mixColor(node.srmColor, 255, 0.35)],
-        [0.55, node.srmColor],
-        [1, mixColor(node.srmColor, 0, 0.4)],
-      ];
-      for (const [offset, color] of stops) gradient.append(svgElement('stop', { offset, 'stop-color': color }));
-      defs.append(gradient);
-      disc.append(svgElement('circle', { class: 'node-bead', r: radius, fill: 'url(#map-bead-' + index + ')' }));
-    }
+    // A veil of background colour fades farther beads in the 3D flavor view without fading their status rings.
     disc.append(svgElement('circle', { class: 'node-veil', r: radius }), ring);
     if (node.status === 'ready') {
       const badge = svgElement('g', { class: 'node-badge', transform: 'translate(' + (radius * 0.72).toFixed(1) + ' ' + (-radius * 0.72).toFixed(1) + ')' });
@@ -226,6 +207,7 @@ export function startBrewMap(root: HTMLElement): void {
     };
   });
   let drawOrder = [...views];
+  const beads = createBeads(beadEntries);
 
   const linksByPair = new Map<string, Link>();
   for (const view of views) {
@@ -358,7 +340,10 @@ export function startBrewMap(root: HTMLElement): void {
     if (mode === 'style') regions.render(camera.k / fitZoom);
     if (mode === 'flavor') {
       flavor.render(symbolScale);
-      if (flavor.dimensions === 3) drawNearestLast();
+      if (flavor.dimensions === 3) {
+        drawNearestLast();
+        beads.draw(flavor.labelTurn());
+      }
       cullLabels();
     }
     positionTooltip();
@@ -809,7 +794,7 @@ export function startBrewMap(root: HTMLElement): void {
     }
     const rotating = mode === 'flavor' && flavor.dimensions === 3;
     // Taking hold of the cube stops its turning.
-    if (rotating) flavor.stopTurning();
+    if (rotating) flavor.grab();
     else stopCameraMotion();
     gesture = { kind: rotating ? 'rotate' : 'pan', last: point, start: point, moved: false, pressed, region: regionOf(event.target) };
     stage.classList.add('is-panning');
@@ -847,6 +832,11 @@ export function startBrewMap(root: HTMLElement): void {
 
   function endPointer(event: PointerEvent) {
     if (!pointers.delete(event.pointerId)) return;
+    // Letting go of the cube lets the bead labels swing back to face the viewer.
+    if (pointers.size === 0) {
+      flavor.release();
+      requestFrame();
+    }
     const released = gesture;
     if (released?.kind === 'pinch') {
       // Lifting one finger of a pinch continues as a pan with the other.

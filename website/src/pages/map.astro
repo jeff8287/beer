@@ -258,18 +258,6 @@ const mapData = JSON.stringify({
           <svg width="20" height="20" aria-hidden="true"><circle class="legend-estimated" cx="10" cy="10" r="7" /></svg>
           Dashed ring: an axis value is an estimate
         </p>
-        <p class="legend-line cube-only">
-          <svg width="20" height="20" aria-hidden="true">
-            <radialGradient id="legend-bead-fill" cx="0.42" cy="0.38" r="0.62" fx="0.34" fy="0.27">
-              <stop offset="0" stop-color="#fff6e2" />
-              <stop offset="0.2" stop-color="#fdd88a" />
-              <stop offset="0.55" stop-color="#f8a600" />
-              <stop offset="1" stop-color="#956400" />
-            </radialGradient>
-            <circle cx="10" cy="10" r="7" fill="url(#legend-bead-fill)" />
-          </svg>
-          Cube: fill is the beer color (SRM), ring the status
-        </p>
       </section>
       <section class="map-legend" data-for-view="timeline" hidden>
         <h2>Timeline</h2>
@@ -466,9 +454,9 @@ const mapData = JSON.stringify({
   .map-node:focus-visible .node-halo,
   .map-node.is-neighbor .node-halo { opacity: 0.45; }
   .map-node.is-selected .node-halo { opacity: 1; stroke-width: 3.5; }
-  /* In the 3D flavor cube a batch is a bead of its beer color (SRM) inside its status rings. A band of background
-     color keeps it apart from batches behind it, a veil fades the beads of farther batches, and the picture shows
-     on hover. */
+  /* In the 3D flavor cube a batch is a bead wearing its picture inside its status rings. A band of background
+     color keeps it apart from batches behind it, a veil fades the beads of farther batches, and the flat picture
+     shows on hover. */
   .node-gap, .node-bead, .node-veil { display: none; }
   .brew-map.is-cube .node-gap { display: inline; fill: #fffdf8; stroke: #fffdf8; stroke-width: 8; }
   .brew-map.is-cube .status-ready .node-gap, .brew-map.is-cube .status-fermenting .node-gap { stroke-width: 18; }
@@ -624,8 +612,6 @@ const mapData = JSON.stringify({
   .status-legend .status-ready .status-name { font-weight: 700; color: #17643a; }
   .status-legend .status-fermenting .status-name { font-weight: 600; color: #8a4510; }
   .legend-line { display: flex; align-items: center; gap: 0.5rem; color: #333; }
-  .legend-line.cube-only { display: none; }
-  .brew-map.is-cube .legend-line.cube-only { display: flex; }
   .legend-estimated { fill: none; stroke: #8b4513; stroke-width: 2.5; stroke-dasharray: 4 3; }
   .legend-drinking { fill: #d17000; stroke: #d17000; }
 

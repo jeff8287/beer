@@ -1,3 +1,4 @@
+import type { Matrix } from './brew-map-beads';
 import { beeswarm, niceScale, project } from './brew-map-geometry';
 import { tick, type Body } from './brew-map-layout';
 import { formatFeature, svgElement, svgText, type FeatureDef, type NodeView, type Placement } from './brew-map-shared';
@@ -21,6 +22,8 @@ const SPIN_MS = 3600;
 const CUBE_DEPTH = CUBE_HALF * Math.sqrt(3);
 // How much of a batch's bead shows at the far corner of the cube. Nearer beads show more, all of it at the near corner.
 const FAR_FADE = 0.5;
+// Once the cube stops, the bead labels swing back to face the viewer, most of the way in three times this.
+const LABEL_SETTLE_SECONDS = 0.2;
 // Steps of the force layout that nudge overlapping batches apart in the 2D plot.
 const SETTLE_STEPS = 160;
 // Batches with the same three values are spread around a circle this wide.
@@ -54,6 +57,12 @@ function setLine(element: SVGLineElement, a: { x: number; y: number }, b: { x: n
   element.setAttribute('y2', b.y.toFixed(1));
 }
 
+// The rotation project() applies, as rows giving screen x, screen y (up) and depth.
+function rotationMatrix(yaw: number, pitch: number): Matrix {
+  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+  return [[cy, 0, sy], [sp * sy, cp, -sp * cy], [-cp * sy, sp, cp * cy]];
+}
+
 // The flavor view: batches placed by one, two or three flavor features as a strip, a scatter plot or a rotatable cube.
 export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   let axes: Axis[] = [];
@@ -72,6 +81,12 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   let drawnKey = '';
   let focused: NodeView | null = null;
   let focusParts: FocusParts | null = null;
+  // The bead labels turn with the cube while it moves, by labelOffset from facing the viewer. labelAngles are the
+  // cube angles they last followed. While the user holds the cube they keep their turn.
+  let labelOffset = { yaw: 0, pitch: 0 };
+  let labelAngles = { ...angles };
+  let labelTime = 0;
+  let held = false;
 
   function fraction(axis: Axis, view: NodeView): number {
     return (view.node.features[axis.feature.id]! - axis.lo) / (axis.hi - axis.lo);
@@ -180,6 +195,43 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   function stopTurning() {
     spinStart = null;
     goal = { ...angles };
+  }
+
+  // Moves the cube one frame on towards its target angles. Returns true while it is still turning.
+  function turnCube(now: number): boolean {
+    if (spinStart !== null) {
+      const progress = Math.min(1, (now - spinStart) / SPIN_MS);
+      const eased = (1 - Math.cos(Math.PI * progress)) / 2;
+      angles = { yaw: goal.yaw * eased, pitch: goal.pitch * eased };
+      if (progress < 1) return true;
+      spinStart = null;
+    }
+    const yawLeft = goal.yaw - angles.yaw;
+    const pitchLeft = goal.pitch - angles.pitch;
+    if (Math.abs(yawLeft) < 0.001 && Math.abs(pitchLeft) < 0.001) {
+      angles = { ...goal };
+      return false;
+    }
+    const ease = reducedMotion ? 1 : TURN_EASE;
+    angles = { yaw: angles.yaw + yawLeft * ease, pitch: angles.pitch + pitchLeft * ease };
+    return true;
+  }
+
+  // Turns the bead labels with the cube's last move. Once the cube stops and nobody holds it they swing back to
+  // face the viewer. Returns true while they are still swinging back.
+  function followLabels(now: number, cubeTurning: boolean): boolean {
+    const seconds = labelTime ? Math.min(0.1, (now - labelTime) / 1000) : 0;
+    labelTime = now;
+    labelOffset = { yaw: labelOffset.yaw + angles.yaw - labelAngles.yaw, pitch: labelOffset.pitch + angles.pitch - labelAngles.pitch };
+    labelAngles = { ...angles };
+    if (held || cubeTurning) return false;
+    // The picture repeats every half turn round a bead, so the labels take the short way back.
+    const yaw = labelOffset.yaw - Math.PI * Math.round(labelOffset.yaw / Math.PI);
+    const keep = reducedMotion ? 0 : Math.exp(-seconds / LABEL_SETTLE_SECONDS);
+    labelOffset = { yaw: yaw * keep, pitch: labelOffset.pitch * keep };
+    if (Math.abs(labelOffset.yaw) + Math.abs(labelOffset.pitch) > 0.002) return true;
+    labelOffset = { yaw: 0, pitch: 0 };
+    return false;
   }
 
   function buildCube(active: NodeView[]) {
@@ -324,6 +376,8 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
           goal = { yaw: DEFAULT_ANGLES.yaw - Math.PI * 2, pitch: DEFAULT_ANGLES.pitch };
         }
       }
+      labelOffset = { yaw: 0, pitch: 0 };
+      labelAngles = { ...angles };
       if (active.length === 0) return;
       if (axes.length === 1) buildStrip(active);
       else if (axes.length === 2) buildPlot(active);
@@ -347,28 +401,29 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       return true;
     },
 
-    // Eases the cube towards its target angles. Returns true while it is still turning.
+    // Eases the cube towards its target angles and the bead labels after it. Returns true while either moves.
     turn(now: number): boolean {
       if (axes.length !== 3) return false;
-      if (spinStart !== null) {
-        const progress = Math.min(1, (now - spinStart) / SPIN_MS);
-        const eased = (1 - Math.cos(Math.PI * progress)) / 2;
-        angles = { yaw: goal.yaw * eased, pitch: goal.pitch * eased };
-        if (progress < 1) return true;
-        spinStart = null;
-      }
-      const yawLeft = goal.yaw - angles.yaw;
-      const pitchLeft = goal.pitch - angles.pitch;
-      if (Math.abs(yawLeft) < 0.001 && Math.abs(pitchLeft) < 0.001) {
-        angles = { ...goal };
-        return false;
-      }
-      const ease = reducedMotion ? 1 : TURN_EASE;
-      angles = { yaw: angles.yaw + yawLeft * ease, pitch: angles.pitch + pitchLeft * ease };
-      return true;
+      const turning = turnCube(now);
+      return followLabels(now, turning) || turning;
     },
 
-    stopTurning,
+    // The user takes hold of the cube: it stops turning, and the bead labels keep their turn until let go.
+    grab() {
+      stopTurning();
+      held = true;
+    },
+
+    release() {
+      held = false;
+    },
+
+    // How the bead labels are turned, as a matrix from directions on screen to directions on a label.
+    labelTurn(): Matrix {
+      const facing = rotationMatrix(DEFAULT_ANGLES.yaw, DEFAULT_ANGLES.pitch);
+      const turned = rotationMatrix(DEFAULT_ANGLES.yaw + labelOffset.yaw, DEFAULT_ANGLES.pitch + labelOffset.pitch);
+      return facing.map((row) => turned.map((other) => row[0] * other[0] + row[1] * other[1] + row[2] * other[2]));
+    },
 
     rotate(yaw: number, pitch: number) {
       stopTurning();
