@@ -31,6 +31,14 @@ function addDays(date: string, days: number): string {
   return new Date(Date.parse(date) + days * dayMs).toISOString().slice(0, 10);
 }
 
+// Final gravity a batch is expected to reach when none was recorded yet: the OG brought down by the
+// apparent attenuation the brew-day targets planned for.
+function expectedFg(og: number | null, targets: { og: number; fg: number } | undefined): number | undefined {
+  if (og == null || !targets) return undefined;
+  const attenuation = (targets.og - targets.fg) / (targets.og - 1);
+  return Number((og - (og - 1) * attenuation).toFixed(3));
+}
+
 // Rough drinking window after packaging, used when no finish date was recorded.
 function drinkingWeeks(path: string[], abv: number | null): number {
   if (path[0] === 'Rice Wine') return 4;
@@ -64,10 +72,11 @@ export function effectiveRecipe(recipe: Recipe): EffectiveRecipe {
   }
   const yeastName = fill('yeast', recorded.ingredients.yeast.name.trim(), guess?.yeast) ?? '';
 
+  const og = fill('og', recorded.og, guess?.og);
   const data: RecipeData = {
     ...recorded,
-    og: fill('og', recorded.og, guess?.og),
-    fg: fill('fg', recorded.fg, guess?.fg),
+    og,
+    fg: fill('fg', recorded.fg, guess?.fg ?? expectedFg(og, recorded.brew_day?.targets)),
     ibu: fill('ibu', recorded.ibu, guess?.ibu),
     srm: fill('srm', recorded.srm, guess?.srm),
     ingredients: { ...recorded.ingredients, malts, hops, yeast: { ...recorded.ingredients.yeast, name: yeastName } },
