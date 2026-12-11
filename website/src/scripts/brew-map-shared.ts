@@ -18,6 +18,8 @@ export interface MapNode {
   estimated: string[];
   features: Record<string, number | null>;
   dates: { brew: string | null; release: string | null; finished: string | null; ongoing: boolean; estimated: string[] };
+  // Ratings from the brewer's tastings in the recipe, joined by visitor ratings once they load.
+  ratings: number[];
 }
 
 export interface FeatureDef {

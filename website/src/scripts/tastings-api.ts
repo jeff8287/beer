@@ -79,6 +79,18 @@ export async function fetchTastings(recipe: string): Promise<TastingSheet[]> {
   return ((await response.json()) as TastingRow[]).map(fromRow);
 }
 
+// The ratings visitors gave, by recipe id, for the batch cards and the brew map. Tastings the brewer hid on
+// the admin page are left out by the table's row level security.
+export async function fetchRatings(): Promise<Map<string, number[]>> {
+  const response = await fetch(endpoint + '?select=recipe,rating', { headers });
+  if (!response.ok) throw new Error('Loading ratings failed: ' + response.status);
+  const ratings = new Map<string, number[]>();
+  for (const row of (await response.json()) as { recipe: string; rating: number }[]) {
+    ratings.set(row.recipe, [...(ratings.get(row.recipe) ?? []), Number(row.rating)]);
+  }
+  return ratings;
+}
+
 // Saves a visitor's tasting. Throws with the function's message when the human check or the database
 // rejects it.
 export async function addTasting(recipe: string, sheet: TastingSheet, turnstileToken: string): Promise<void> {

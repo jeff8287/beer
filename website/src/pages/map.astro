@@ -124,6 +124,7 @@ const nodes = await Promise.all(recipes.map(async (recipe, index) => {
     estimated,
     features: flavorFeatures(effective[index]),
     dates,
+    ratings: d.tastings.map((tasting) => tasting.rating.score),
   };
 }));
 

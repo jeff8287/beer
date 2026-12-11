@@ -1,0 +1,95 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+
+const base = import.meta.env.BASE_URL;
+// Recipe names and links by recipe id, for the tastings the admin page lists.
+const recipes = Object.fromEntries(
+  (await getCollection('recipes')).map((recipe) => [recipe.id, { name: recipe.data.name, url: base + recipe.id + '/' }]),
+);
+---
+
+<Base title="Tasting admin" description="Hide or delete visitor tastings" noindex>
+  <section class="admin" data-admin>
+    <div class="admin-head">
+      <h1>시음 기록 관리</h1>
+      <p class="admin-account" data-account hidden>
+        <span data-account-name></span>
+        <button type="button" data-sign-out>로그아웃</button>
+      </p>
+    </div>
+    <p class="admin-intro">
+      방문자가 남긴 시음 기록을 숨기거나 지워요. 숨긴 기록은 레시피 페이지와 카드·지도 평점에서 빠지고, 다시 보이게 할 수 있어요.
+    </p>
+    <button type="button" class="admin-sign-in" data-sign-in hidden>GitHub로 로그인</button>
+    <p class="admin-status" data-status role="status"></p>
+    <ol class="admin-list" data-list></ol>
+    <script type="application/json" data-recipes set:html={JSON.stringify(recipes).replace(/</g, '\\u003c')}></script>
+  </section>
+</Base>
+
+<script>
+  import { startAdmin } from '../scripts/tasting-admin';
+
+  const section = document.querySelector<HTMLElement>('[data-admin]');
+  if (section) startAdmin(section);
+</script>
+
+<style is:global>
+  .admin { max-width: 820px; }
+  .admin-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+  .admin-head h1 { font-size: 1.6rem; color: #8b4513; }
+  .admin-account { display: flex; align-items: center; gap: 0.75rem; color: #333; font-weight: 600; }
+  .admin-account[hidden] { display: none; }
+  .admin-intro { color: #333; margin: 0.5rem 0 1rem; }
+  .admin button {
+    font: inherit;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid #8b4513;
+    border-radius: 4px;
+    background: #fff;
+    color: #8b4513;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .admin button:hover { background: #f6eee4; }
+  .admin button:disabled { opacity: 0.5; cursor: default; }
+  .admin button[hidden] { display: none; }
+  .admin .admin-sign-in { background: #24292f; border-color: #24292f; color: #fff; padding: 0.55rem 1.1rem; }
+  .admin .admin-sign-in:hover { background: #000; }
+  .admin .admin-delete { border-color: #b02a2a; color: #b02a2a; }
+  .admin-status { color: #333; margin: 0.5rem 0; }
+  .admin-status:empty { display: none; }
+  .admin-list { list-style: none; }
+  .admin-tasting {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 1rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid #e0d5c7;
+  }
+  .admin-tasting.is-hidden { background: #f1ede6; }
+  .admin-tasting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.8rem; color: #333; }
+  .admin-tasting-head a { font-weight: 700; color: #5a3a1e; }
+  .admin-tasting-rating { font-weight: 800; color: #1a1a1a; }
+  .admin-hidden-tag {
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    background: #555;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .admin-tasting-notes { margin-top: 0.3rem; color: #1a1a1a; overflow-wrap: anywhere; white-space: pre-line; }
+  .admin-tasting-meta { margin-top: 0.2rem; font-size: 0.85rem; color: #444; }
+  .admin-actions { display: flex; gap: 0.5rem; align-items: start; }
+  @media (max-width: 620px) {
+    .admin-tasting { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

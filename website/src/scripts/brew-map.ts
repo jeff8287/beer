@@ -1,8 +1,10 @@
+import { ratingSummary } from '../data/tasting';
 import { createFlavor } from './brew-map-flavor';
 import { tick } from './brew-map-layout';
 import { createRegions } from './brew-map-regions';
 import { formatFeature, svgElement, type FeatureDef, type MapData, type MapNode, type NodeView, type Placement } from './brew-map-shared';
 import { createTimeline } from './brew-map-timeline';
+import { fetchRatings } from './tastings-api';
 
 type MapView = 'style' | 'similarity' | 'flavor' | 'timeline';
 const MAP_VIEWS: MapView[] = ['style', 'similarity', 'flavor', 'timeline'];
@@ -678,9 +680,11 @@ export function startBrewMap(root: HTMLElement): void {
     if (view) {
       const node = view.node;
       const numbers = tooltipNumbers(node);
+      const rating = ratingSummary(node.ratings);
       tooltip.innerHTML = '<strong>' + escapeHtml(node.name) + '</strong>'
         + '<span>' + escapeHtml(node.style + ' · ' + (node.dates.brew ?? node.status)) + '</span>'
-        + (numbers ? '<span>' + escapeHtml(numbers) + '</span>' : '');
+        + (numbers ? '<span>' + escapeHtml(numbers) + '</span>' : '')
+        + (rating ? '<span>' + escapeHtml(rating) + '</span>' : '');
       positionTooltip();
     }
     updateClasses();
@@ -726,6 +730,7 @@ export function startBrewMap(root: HTMLElement): void {
     if (node.stats.abv != null) stats.push(['ABV', approx('abv') + node.stats.abv.toFixed(1) + '%']);
     if (node.stats.ibu != null) stats.push(['IBU', approx('ibu') + node.stats.ibu.toFixed(0)]);
     if (node.stats.srm != null) stats.push(['SRM', approx('srm') + node.stats.srm.toFixed(0)]);
+    if (node.ratings.length > 0) stats.push(['Rating', ratingSummary(node.ratings)]);
     const dates: [string, string][] = DATE_FIELDS
       .filter(([, field]) => node.dates[field])
       .map(([label, field]) => [label, (node.dates.estimated.includes(field) ? '≈' : '') + node.dates[field]]);
@@ -1028,4 +1033,12 @@ export function startBrewMap(root: HTMLElement): void {
   target = { ...camera };
   applyView();
   applySearch();
+
+  // Visitor ratings join the brewer's in the tooltip and the detail panel. Without them the map keeps the
+  // brewer's ratings.
+  fetchRatings().then((visitors) => {
+    for (const view of views) view.node.ratings.push(...(visitors.get(view.node.id) ?? []));
+    renderDetail();
+    if (hovered) showTooltip(hovered);
+  }, () => {});
 }

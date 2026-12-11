@@ -29,6 +29,7 @@ const sorted = recipes.sort(compareRecipes);
         priority={index === 0}
         collaborators={recipe.data.collaborators ?? []}
         collaboratorGroup={recipe.data.collaborator_group}
+        ratings={recipe.data.tastings.map((tasting) => tasting.rating.score)}
       />
     ))}
   </div>

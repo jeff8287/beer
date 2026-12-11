@@ -81,3 +81,11 @@ export function traitFor(key: string): TastingTrait {
 export function hexagonTraits(styleKeys: readonly string[]): TastingTrait[] {
   return [...baseTraits, ...styleKeys.map(traitFor)];
 }
+
+// A batch's average rating and number of rated tastings, as the batch cards and the brew map show them,
+// such as "★ 4.2 · 3 reviews". Empty when nobody has rated the batch.
+export function ratingSummary(ratings: number[]): string {
+  if (ratings.length === 0) return '';
+  const average = ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length;
+  return '★ ' + average.toFixed(1) + ' · ' + ratings.length + (ratings.length === 1 ? ' review' : ' reviews');
+}
