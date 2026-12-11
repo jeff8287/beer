@@ -25,6 +25,37 @@ const copies = labelArtwork ? 3 : LABELS_PER_SHEET;
 // Whoever holds the bottle is drinking it, so the QR code opens the tasting form, which links to the recipe.
 const tasteUrl = new URL(base + 'taste/' + recipe.id + '/', Astro.site).href;
 const { abv, ibu, srm } = recipeStats(d);
+// Raster labels already include an ABV. Position each mask over only the digits in that artwork.
+const artworkAbvLayouts: Record<string, {
+  provisional: number;
+  height: number;
+  mask: { x: number; y: number; width: number; height: number };
+  text: { x: number; y: number; size: number; length: number };
+  background: string;
+  color: string;
+}> = {
+  '2026-american-ipa-01-sabro-single/bottle-label.webp': {
+    provisional: 6.4,
+    height: 1349,
+    mask: { x: 1441, y: 106, width: 41, height: 87 },
+    text: { x: 1474, y: 148, size: 38, length: 77 },
+    background: '#e3b14c',
+    color: '#160f06',
+  },
+  '2026-imperial-stout-02-ten-fidy/bottle-label.webp': {
+    provisional: 8.3,
+    height: 1350,
+    mask: { x: 1431, y: 133, width: 46, height: 100 },
+    text: { x: 1469, y: 183, size: 44, length: 89 },
+    background: '#0c061d',
+    color: '#f8f6ff',
+  },
+};
+const artworkAbv = d.bottle_label_image ? artworkAbvLayouts[d.bottle_label_image] : undefined;
+const abvText = abv?.toLocaleString('en-US', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 15,
+});
 
 // "American Pale Ale #01 — RAWR" puts RAWR in large type with the rest as the line above it.
 const nameParts = d.name.match(/^(.*?)\s+[—-]\s+(.*)$/);
@@ -61,7 +92,7 @@ const qrSvg = await QRCode.toString(tasteUrl, {
     <a href={recipePath} class="label-back">&larr; Back to recipe</a>
     <h1>Bottle label</h1>
     {labelArtwork ? (
-      <p>Three 120 × 90 mm labels on A4. Print at 100% scale with margins set to none.{d.abv == null && ' The ABV on the artwork is provisional.'}</p>
+      <p>Three 120 × 90 mm labels on A4. Print at 100% scale with margins set to none.{artworkAbv && abv == null && ' The ABV on the artwork is provisional.'}</p>
     ) : (
       <p>
         Four 80 × 120 mm labels for 500 mL bottles on one A4 sheet. Print at 100% scale with margins set to none,
@@ -74,7 +105,27 @@ const qrSvg = await QRCode.toString(tasteUrl, {
   <div class="sheet-frame">
     <div class:list={['sheet', { 'artwork-sheet': labelArtwork }]}>
       {Array.from({ length: copies }, () => labelArtwork ? (
-        <img class="finished-label" src={labelArtwork} alt={d.name + ' bottle label'} width="1800" height="1350" />
+        <div class="finished-label">
+          <img
+            src={labelArtwork}
+            alt={d.name + ' bottle label' + (artworkAbv && abvText ? ', ABV ' + abvText + '%' : '')}
+            width="1800"
+            height={artworkAbv?.height ?? 1350}
+          />
+          {artworkAbv && abvText && abv !== artworkAbv.provisional && (
+            <svg class="artwork-abv" viewBox={`0 0 1800 ${artworkAbv.height}`} preserveAspectRatio="none" aria-hidden="true">
+              <rect {...artworkAbv.mask} fill={artworkAbv.background} />
+              <text
+                transform={`translate(${artworkAbv.text.x} ${artworkAbv.text.y}) rotate(-90)`}
+                text-anchor="middle"
+                font-size={artworkAbv.text.size}
+                textLength={artworkAbv.text.length}
+                lengthAdjust="spacingAndGlyphs"
+                fill={artworkAbv.color}
+              >{abvText}</text>
+            </svg>
+          )}
+        </div>
       ) : (
         <div class="bottle-label">
           {image ? <img class="label-image" src={image.src} alt="" /> : <div class="label-image label-image-empty"></div>}
@@ -151,10 +202,23 @@ const qrSvg = await QRCode.toString(tasteUrl, {
     gap: 6mm;
   }
   .finished-label {
-    display: block;
+    position: relative;
     width: 120mm;
     height: 90mm;
     print-color-adjust: exact;
+  }
+  .finished-label img,
+  .artwork-abv {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .artwork-abv {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    font-family: "Avenir Next", "Century Gothic", "Trebuchet MS", sans-serif;
+    font-weight: 400;
   }
 
   .bottle-label {
