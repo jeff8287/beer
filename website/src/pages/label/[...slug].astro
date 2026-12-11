@@ -20,6 +20,8 @@ const { recipe } = Astro.props;
 const d = recipe.data;
 const base = import.meta.env.BASE_URL;
 const recipePath = base + recipe.id + '/';
+const labelArtwork = d.bottle_label_image ? base + 'photos/' + d.bottle_label_image : null;
+const copies = labelArtwork ? 3 : LABELS_PER_SHEET;
 // Whoever holds the bottle is drinking it, so the QR code opens the tasting form, which links to the recipe.
 const tasteUrl = new URL(base + 'taste/' + recipe.id + '/', Astro.site).href;
 const { abv, ibu, srm } = recipeStats(d);
@@ -52,22 +54,28 @@ const qrSvg = await QRCode.toString(tasteUrl, {
 
 <Base
   title={'Bottle label · ' + d.name}
-  description={'Printable 80 × 120 mm bottle labels for ' + d.name + ', with a QR code to the tasting form'}
+  description={'Printable bottle labels for ' + d.name}
   image={await previewImage(d)}
 >
   <div class="label-tools">
     <a href={recipePath} class="label-back">&larr; Back to recipe</a>
     <h1>Bottle label</h1>
-    <p>
-      Four 80 × 120 mm labels for 500 mL bottles on one A4 sheet. Print at 100% scale with margins set to none,
-      then cut along the dashed lines. The QR code opens the tasting form, which links to the recipe page.
-    </p>
+    {labelArtwork ? (
+      <p>Three 120 × 90 mm labels on A4. Print at 100% scale with margins set to none.{d.abv == null && ' The ABV on the artwork is provisional.'}</p>
+    ) : (
+      <p>
+        Four 80 × 120 mm labels for 500 mL bottles on one A4 sheet. Print at 100% scale with margins set to none,
+        then cut along the dashed lines. The QR code opens the tasting form, which links to the recipe page.
+      </p>
+    )}
     <button type="button" class="label-print" data-print>Print</button>
   </div>
 
   <div class="sheet-frame">
-    <div class="sheet">
-      {Array.from({ length: LABELS_PER_SHEET }, () => (
+    <div class:list={['sheet', { 'artwork-sheet': labelArtwork }]}>
+      {Array.from({ length: copies }, () => labelArtwork ? (
+        <img class="finished-label" src={labelArtwork} alt={d.name + ' bottle label'} width="1800" height="1350" />
+      ) : (
         <div class="bottle-label">
           {image ? <img class="label-image" src={image.src} alt="" /> : <div class="label-image label-image-empty"></div>}
           <div class="label-band" style={'background:' + accent}></div>
@@ -133,6 +141,20 @@ const qrSvg = await QRCode.toString(tasteUrl, {
     background: #fff;
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
     overflow: hidden;
+  }
+
+  .artwork-sheet {
+    grid-template-columns: 120mm;
+    grid-template-rows: repeat(3, 90mm);
+    justify-content: center;
+    padding: 7mm 0;
+    gap: 6mm;
+  }
+  .finished-label {
+    display: block;
+    width: 120mm;
+    height: 90mm;
+    print-color-adjust: exact;
   }
 
   .bottle-label {

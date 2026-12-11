@@ -1,5 +1,5 @@
 ---
-name: "American IPA #01 — Sabro Single Hop (Voss)"
+name: "American IPA #01 — 맥문협의 낮"
 style: American IPA
 batch_size_liters: 20
 brew_date: "2026-12-06"
@@ -77,7 +77,9 @@ cost:
 source_url: https://socohomebrew.com/content/SoCo%20Sabro%20IPA%20All%20Grain%20Recipe%20Sheet.pdf
 source_label: SoCo Sabro IPA All Grain Recipe Sheet
 show_body: true
+bottle_label_image: 2026-american-ipa-01-sabro-single/bottle-label.webp
 photos:
+  - 2026-american-ipa-01-sabro-single/bottle-label.webp
   - 2026-american-ipa-01-sabro-single/coconut-hop.png
 tags: [beer, american-ipa, sabro, kveik]
 ---

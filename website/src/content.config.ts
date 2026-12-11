@@ -161,6 +161,7 @@ const recipes = defineCollection({
     source_url: z.string().optional(),
     source_label: z.string().optional(),
     photos: z.array(z.string()).optional().default([]),
+    bottle_label_image: z.string().optional(),
     // Card and map image; recipe pages keep showing `photos`.
     thumbnail: z.string().optional(),
     show_body: z.boolean().optional().default(false),

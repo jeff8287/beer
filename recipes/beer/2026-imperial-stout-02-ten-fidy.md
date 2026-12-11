@@ -1,5 +1,5 @@
 ---
-name: "Imperial Stout #02 — Ten FIDY Clone (Eitrheim)"
+name: "Imperial Stout #02 — 맥문협의 밤"
 style: Imperial Stout
 batch_size_liters: 17
 brew_date: "2026-12-06"
@@ -87,7 +87,9 @@ cost:
 source_url: https://www.brewersfriend.com/homebrew/recipe/view/278032/ten-fidy-clone
 source_label: Brewer’s Friend Ten FIDY Clone by frankzeye
 show_body: true
+bottle_label_image: 2026-imperial-stout-02-ten-fidy/bottle-label.webp
 photos:
+  - 2026-imperial-stout-02-ten-fidy/bottle-label.webp
   - 2026-imperial-stout-02-ten-fidy/malt-dot-matrix.png
 tags: [beer, imperial-stout, kveik]
 ---
