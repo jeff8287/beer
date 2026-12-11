@@ -84,6 +84,13 @@ thumbnail: ""  # 카드·지도용 대표 이미지 (photos/<batch-slug>/thumbna
 photos: []
   # - rawr-american-pale-ale/photo1.jpg
 
+show_body: false     # true면 아래 본문을 레시피 페이지에 표시
+body_position: top   # top | bottom | intro. show_body가 true일 때 본문 위치
+  # top: 접힌 Brewing details 맨 위에 본문 전체
+  # bottom: 접힌 Brewing details 맨 아래에 본문 전체
+  # intro: 본문의 첫 단락이나 인용문을 제목 아래(접힌 영역 밖)에 소개글로 표시하고, 나머지는 Brewing details 맨 위에 표시
+  #        소개글로 보일 문장만 첫 단락에 쓰고, 양조 기록은 빈 줄 다음 단락부터 쓴다
+
 tags:
   - beer
 ---

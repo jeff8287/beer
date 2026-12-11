@@ -60,6 +60,10 @@ YAML frontmatter 필수 필드:
   - 자유 문자열 `tasting_notes`는 따로 유지
   - 방문자가 사이트의 시음 기록 페이지(`/taste/<레시피>/`)에서 남긴 기록은 Cloudflare Turnstile 사람 확인을 통과해야 Edge Function `beer-tasting`(`supabase/functions/beer-tasting/`)이 Supabase `beer_tastings` 테이블에 저장하고, 레시피 페이지에 함께 표시됨 (`supabase/beer_tastings.sql`). 스타일 특징 점수는 `style_traits` jsonb 열에 들어감. 브라우저가 테이블에 직접 쓰는 권한은 없음
 - `photos`: 사진 경로 배열 (optional)
+- `show_body`: 본문(frontmatter 아래 마크다운)을 레시피 페이지에 표시할지 여부 (boolean, default false)
+- `body_position`: 본문 위치 (top | bottom | intro, default top). 레시피 페이지는 사진, Stats, 리뷰를 먼저 보여 주고 나머지 양조 정보는 접힌 "Brewing details"에 넣음
+  - `top`, `bottom`: 본문 전체를 Brewing details의 맨 위나 맨 아래에 표시
+  - `intro`: 본문의 첫 단락이나 인용문을 제목 아래, 접힌 영역 밖에 소개글로 표시하고 나머지는 Brewing details 맨 위에 표시. 소개글로 보일 문장만 첫 단락에 쓰고, 양조 기록은 빈 줄 다음 단락부터 씀. 본문이 소개글 하나뿐이면 전체가 밖에 보임 (e.g., RAWR의 인용문)
 - `tags`: `[beer, ...]`
 
 본문 섹션: Tasting Notes, Gravity Readings (table), Brew Notes
