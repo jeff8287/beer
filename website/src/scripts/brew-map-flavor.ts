@@ -19,6 +19,13 @@ const CUBE_BEAD_PIXELS = 34;
 const REFERENCE_RADIUS = 28;
 const MIN_CUBE_SCALE = 0.75;
 const MAX_CUBE_SCALE = 1.6;
+// Beads that would overlap on screen are nudged apart, each by at most SPREAD_LIMIT of its radius, so the batches
+// behind stay visible. A bead counts as SPREAD_MARGIN wider than its circle, the background band around it. Ready
+// and fermenting batches are stiffer, so their neighbours make way for them.
+const SPREAD_LIMIT = 1.3;
+const SPREAD_MARGIN = 4;
+const SPREAD_ROUNDS = 14;
+const SPREAD_STIFFNESS: Record<string, number> = { ready: 4, fermenting: 2 };
 const DEFAULT_ANGLES = { yaw: -0.62, pitch: 0.38 };
 const PITCH_LIMIT = 1.3;
 const TURN_EASE = 0.1;
@@ -94,6 +101,10 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   // Size of the cube's beads relative to the batch circles of the force layouts.
   let cubeScale = MIN_CUBE_SCALE;
   let drawnKey = '';
+  // Where each batch shows in the cube: its projected point nudged clear of overlapping beads, worked out again
+  // whenever the angles or the bead sizes change.
+  let spots = new Map<NodeView, Placement>();
+  let spotsKey = '';
   let focused: NodeView | null = null;
   let focusParts: FocusParts | null = null;
   // The bead labels turn with the cube while it moves, by labelOffset from facing the viewer. labelAngles are the
@@ -212,6 +223,48 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     goal = { ...angles };
   }
 
+  function spotsNow(): Map<NodeView, Placement> {
+    const key = [angles.yaw, angles.pitch, cubeScale, symbolScale].map((value) => value.toFixed(4)).join(',');
+    if (key === spotsKey) return spots;
+    spotsKey = key;
+    const beads = [...points].map(([view, point]) => {
+      const screen = toScreen(point);
+      const scale = cubeScale * screen.scale;
+      const radius = view.radius * scale * symbolScale;
+      return {
+        view, x: screen.x, y: screen.y, homeX: screen.x, homeY: screen.y, scale, depth: screen.depth,
+        reach: radius + SPREAD_MARGIN * scale * symbolScale,
+        limit: radius * SPREAD_LIMIT,
+        stiffness: SPREAD_STIFFNESS[view.node.status] ?? 1,
+      };
+    });
+    for (let round = 0; round < SPREAD_ROUNDS; round += 1) {
+      beads.forEach((a, i) => {
+        for (const b of beads.slice(i + 1)) {
+          const distance = Math.hypot(b.x - a.x, b.y - a.y);
+          const overlap = a.reach + b.reach - distance;
+          if (overlap <= 0) continue;
+          // Beads on the same spot part along a fixed direction, so the layout does not flicker.
+          const [dx, dy] = distance > 0.01 ? [(b.x - a.x) / distance, (b.y - a.y) / distance] : [1, 0];
+          // Each round closes half the overlap, the less stiff bead moving more.
+          const step = overlap / 2 / (a.stiffness + b.stiffness);
+          a.x -= dx * step * b.stiffness;
+          a.y -= dy * step * b.stiffness;
+          b.x += dx * step * a.stiffness;
+          b.y += dy * step * a.stiffness;
+        }
+      });
+      for (const bead of beads) {
+        const shift = Math.hypot(bead.x - bead.homeX, bead.y - bead.homeY);
+        if (shift <= bead.limit) continue;
+        bead.x = bead.homeX + ((bead.x - bead.homeX) / shift) * bead.limit;
+        bead.y = bead.homeY + ((bead.y - bead.homeY) / shift) * bead.limit;
+      }
+    }
+    spots = new Map(beads.map((bead) => [bead.view, { x: bead.x, y: bead.y, scale: bead.scale, depth: bead.depth }]));
+    return spots;
+  }
+
   // Moves the cube one frame on towards its target angles. Returns true while it is still turning.
   function turnCube(now: number): boolean {
     if (spinStart !== null) {
@@ -302,11 +355,15 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     cubeText(axisTitle(axes[0].feature), { x: 0, y: -R, z: R * 1.4 }, 'fl-title', 'middle');
     cubeText(axisTitle(axes[1].feature), { x: -R, y: R * 1.16, z: R }, 'fl-title', 'middle');
     cubeText(axisTitle(axes[2].feature), { x: R * 1.45, y: -R, z: 0 }, 'fl-title', 'start');
-    // A faint stem from each batch down to its shadow shows its height. Farther batches fade.
+    // A faint stem from each bead down to its shadow shows its height. It starts where the bead shows, which may be
+    // nudged off its point, and ends at the batch's true place on the floor. Farther batches fade.
     for (const [view, point] of points) {
-      cubeLine(point, { x: point.x, y: -R, z: point.z }, 'fl-stem');
+      const stem = svgElement('line', { class: 'fl-stem' });
+      layer.append(stem);
       cubeParts.push(() => {
-        const nearness = Math.min(1, Math.max(0, (toScreen(point).depth + CUBE_DEPTH) / (2 * CUBE_DEPTH)));
+        const spot = spotsNow().get(view)!;
+        setLine(stem, spot, toScreen({ x: point.x, y: -R, z: point.z }));
+        const nearness = Math.min(1, Math.max(0, (spot.depth + CUBE_DEPTH) / (2 * CUBE_DEPTH)));
         view.group.style.setProperty('--fade', (FAR_FADE + (1 - FAR_FADE) * nearness).toFixed(2));
       });
     }
@@ -332,7 +389,7 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       if (!point) return;
       const foot = { x: point.x, y: -R, z: point.z };
       const wall = { x: -R, y: point.y, z: point.z };
-      setLine(parts.stem, toScreen(point), toScreen(foot));
+      setLine(parts.stem, spotsNow().get(focused!)!, toScreen(foot));
       const guides: [Point3, Point3][] = [
         [foot, { x: point.x, y: -R, z: R }],
         [foot, { x: R, y: -R, z: point.z }],
@@ -378,6 +435,7 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       points.clear();
       cubeParts = [];
       drawnKey = '';
+      spotsKey = '';
       focused = null;
       focusParts = null;
       // Entering 3D starts face-on, like the 2D plot, and swings round to an angled view.
@@ -400,10 +458,7 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     },
 
     placement(view: NodeView): Placement | undefined {
-      const point = points.get(view);
-      if (!point) return placements.get(view);
-      const screen = toScreen(point);
-      return { x: screen.x, y: screen.y, scale: cubeScale * screen.scale, depth: screen.depth };
+      return points.has(view) ? spotsNow().get(view) : placements.get(view);
     },
 
     // Sizes the cube's beads for the zoom that fits the whole view. Returns true when their size changes.
@@ -470,3 +525,4 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     },
   };
 }
+
