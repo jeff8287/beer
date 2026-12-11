@@ -24,8 +24,10 @@ const items = [ratingItem, ...hexagonTraits(styleTraitKeysFor(d.style, d.style_t
 const start = (TASTING_SCORE_MAX / 2).toFixed(1);
 const hexagonLabels = items.slice(1).map(({ key, korean }) => ({ key, label: korean }));
 // Public site key of the Cloudflare Turnstile widget "beer-tastings" (hostname jeff8287.github.io). Its
-// secret is a Supabase function secret that the beer-tasting function uses to check each token.
+// secret is a Supabase function secret that the beer-tasting function uses to check each token. The cocktail
+// site uses the same widget, so the widget names this form with the action the function expects.
 const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
+const TURNSTILE_ACTION = 'beer-tasting';
 ---
 
 <Base
@@ -96,7 +98,7 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAGedEeRWuZrASnHu';
         {index === 0 && <div class="taste-hexagon" data-hexagon></div>}
       </>))}
 
-      <div class="cf-turnstile taste-check" data-sitekey={TURNSTILE_SITE_KEY} data-theme="light" data-size="flexible"></div>
+      <div class="cf-turnstile taste-check" data-sitekey={TURNSTILE_SITE_KEY} data-action={TURNSTILE_ACTION} data-theme="light" data-size="flexible"></div>
 
       <div class="taste-submit">
         <p class="taste-total">

@@ -97,7 +97,7 @@ export async function addTasting(recipe: string, sheet: TastingSheet, turnstileT
   const response = await fetch(submitEndpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...toRow(recipe, sheet), turnstileToken }),
+    body: JSON.stringify({ kind: 'tasting', ...toRow(recipe, sheet), turnstileToken }),
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
