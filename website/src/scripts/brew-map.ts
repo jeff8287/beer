@@ -56,6 +56,10 @@ const SCALE_EASE = 0.2;
 // Cube rotation in radians per pixel dragged and per arrow key press.
 const DRAG_TURN = 0.006;
 const KEY_TURN = 0.2;
+// The batch the 3D flavor cube brings forward grows by this much while its bead turns half round to face the viewer.
+const FOCUS_ZOOM = 1.7;
+const FOCUS_TURN_MS = 650;
+const ZOOM_EASE = 0.22;
 const MAX_FEATURES = 3;
 const AXIS_NAMES = ['x', 'y', 'z'];
 const DATE_FIELDS = [['Brewed', 'brew'], ['Released', 'release'], ['Finished', 'finished']] as const;
@@ -140,7 +144,7 @@ export function startBrewMap(root: HTMLElement): void {
   const morphFrom = new Map<NodeView, Placement>();
   let morphStart = 0;
   // Bead images of the 3D flavor view, with the pictures they wear.
-  const beadEntries: { image: SVGImageElement; source: string }[] = [];
+  const beadEntries: { image: SVGImageElement; source: string; index: number }[] = [];
 
   const views: NodeView[] = data.nodes.map((node, index) => {
     const radius = 22 + 12 * Math.sqrt(Math.min(node.liters, 40) / 40);
@@ -171,7 +175,7 @@ export function startBrewMap(root: HTMLElement): void {
       // In the 3D flavor view the picture is wrapped round a bead, which gives way to the flat picture on hover.
       const bead = svgElement('image', { ...frame, class: 'node-bead', preserveAspectRatio: 'none' });
       disc.append(bead);
-      beadEntries.push({ image: bead, source: node.thumb });
+      beadEntries.push({ image: bead, source: node.thumb, index });
     }
     // A veil of background colour fades farther beads in the 3D flavor view without fading their status rings.
     disc.append(svgElement('circle', { class: 'node-veil', r: radius }), ring);
@@ -208,6 +212,12 @@ export function startBrewMap(root: HTMLElement): void {
   });
   let drawOrder = [...views];
   const beads = createBeads(beadEntries);
+  const beadImages = new Map(beadEntries.map((entry) => [views[entry.index], entry.image]));
+  // The batch the cube brings forward and when it started to, how much each batch has grown by coming forward,
+  // and how far round the forward bead still has to turn to face the viewer.
+  let beadFocus: { view: NodeView; start: number } | null = null;
+  const zooms = new Map<NodeView, number>();
+  let focusYaw = 0;
 
   const linksByPair = new Map<string, Link>();
   for (const view of views) {
@@ -248,8 +258,10 @@ export function startBrewMap(root: HTMLElement): void {
       const turning = mode === 'flavor' && flavor.turn(now);
       moving = place(now) || turning;
     }
+    moving = animateBeadFocus(now) || moving;
     const fit = fitView();
     fitZoom = fit.k;
+    if (mode === 'flavor' && flavor.fitBeads(fitZoom)) moving = true;
     if (autoFit) target = fit;
     if (followSelected && selected) target = centeredOn(selected, target.k);
     const cameraMoving = moveCamera();
@@ -285,6 +297,30 @@ export function startBrewMap(root: HTMLElement): void {
   function beginMorph() {
     morphStart = performance.now();
     for (const view of views) morphFrom.set(view, { x: view.x, y: view.y, scale: view.scale, depth: view.depth });
+  }
+
+  // A batch's circle size as drawn: its layout scale, grown while the cube brings it forward.
+  function shownScale(view: NodeView): number {
+    return view.scale * (zooms.get(view) ?? 1);
+  }
+
+  // In the 3D flavor view the batch under the pointer, or else the selected one, comes forward: its bead grows and
+  // turns half round to face the viewer. The others shrink back. Returns true while any of them still moves.
+  function animateBeadFocus(now: number): boolean {
+    const candidate = mode === 'flavor' && flavor.dimensions === 3 ? hovered ?? selected : null;
+    const focus = candidate?.active ? candidate : null;
+    if (focus !== (beadFocus?.view ?? null)) beadFocus = focus ? { view: focus, start: now } : null;
+    let moving = false;
+    for (const view of views) {
+      const goal = view === focus ? FOCUS_ZOOM : 1;
+      const zoom = zooms.get(view) ?? 1;
+      const next = reducedMotion || Math.abs(goal - zoom) < 0.005 ? goal : zoom + (goal - zoom) * ZOOM_EASE;
+      zooms.set(view, next);
+      moving ||= next !== goal;
+    }
+    const progress = beadFocus && !reducedMotion ? Math.min(1, (now - beadFocus.start) / FOCUS_TURN_MS) : 1;
+    focusYaw = -Math.PI * (1 - progress) ** 3;
+    return moving || progress < 1;
   }
 
   // Moves batches to the places the flavor or timeline view gives them, easing in after a change.
@@ -324,10 +360,11 @@ export function startBrewMap(root: HTMLElement): void {
     svg.classList.toggle('is-zoomed-out', camera.k < LABEL_ZOOM);
     symbolScale = mode === 'flavor' ? 1 / Math.max(1, camera.k / fitZoom) : 1;
     for (const view of views) {
+      const scale = shownScale(view);
       view.group.setAttribute('transform', 'translate(' + view.x.toFixed(1) + ' ' + view.y.toFixed(1) + ') scale(' + symbolScale.toFixed(4) + ')');
-      view.disc.setAttribute('transform', 'scale(' + view.scale.toFixed(3) + ')');
+      view.disc.setAttribute('transform', 'scale(' + scale.toFixed(3) + ')');
       // The label keeps its size and follows the bottom of the circle.
-      view.label.setAttribute('transform', 'translate(0 ' + (view.radius * (view.scale - 1)).toFixed(1) + ')');
+      view.label.setAttribute('transform', 'translate(0 ' + (view.radius * (scale - 1)).toFixed(1) + ')');
     }
     if (mode === 'similarity') {
       for (const link of links) {
@@ -342,29 +379,31 @@ export function startBrewMap(root: HTMLElement): void {
       flavor.render(symbolScale);
       if (flavor.dimensions === 3) {
         drawNearestLast();
-        beads.draw(flavor.labelTurn());
+        const focusImage = beadFocus ? beadImages.get(beadFocus.view) : undefined;
+        beads.draw(flavor.labelTurn(), focusImage ? { image: focusImage, turn: flavor.facingTurn(focusYaw) } : null);
       }
       cullLabels();
     }
     positionTooltip();
   }
 
-  // Nearer batches are drawn over farther ones in the 3D view.
+  // Nearer batches are drawn over farther ones in the 3D view, and the batch brought forward over all of them.
   function drawNearestLast() {
     const order = [...views].sort((a, b) => a.depth - b.depth);
+    if (beadFocus) order.push(...order.splice(order.indexOf(beadFocus.view), 1));
     if (order.every((view, index) => view === drawOrder[index])) return;
     drawOrder = order;
     nodeLayer.append(...order.map((view) => view.group));
   }
 
   function discBounds(view: NodeView): Bounds {
-    const radius = view.radius * view.scale * symbolScale;
+    const radius = view.radius * shownScale(view) * symbolScale;
     return { minX: view.x - radius, maxX: view.x + radius, minY: view.y - radius, maxY: view.y + radius };
   }
 
   function labelBounds(view: NodeView): Bounds {
     const { x, y, width, height } = view.labelBox;
-    const top = y + view.radius * (view.scale - 1);
+    const top = y + view.radius * (shownScale(view) - 1);
     return {
       minX: view.x + x * symbolScale,
       maxX: view.x + (x + width) * symbolScale,
@@ -678,7 +717,7 @@ export function startBrewMap(root: HTMLElement): void {
   function positionTooltip() {
     if (!hovered) return;
     const x = clamp(hovered.x * camera.k + camera.x, 110, size.width - 110);
-    const y = (hovered.y - hovered.radius * hovered.scale * symbolScale) * camera.k + camera.y;
+    const y = (hovered.y - hovered.radius * shownScale(hovered) * symbolScale) * camera.k + camera.y;
     tooltip.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, calc(-100% - 10px))';
   }
 

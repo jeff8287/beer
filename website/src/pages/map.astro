@@ -455,13 +455,12 @@ const mapData = JSON.stringify({
   .map-node.is-neighbor .node-halo { opacity: 0.45; }
   .map-node.is-selected .node-halo { opacity: 1; stroke-width: 3.5; }
   /* In the 3D flavor cube a batch is a bead wearing its picture inside its status rings. A band of background
-     color keeps it apart from batches behind it, a veil fades the beads of farther batches, and the flat picture
-     shows on hover. */
+     color keeps it apart from batches behind it, and a veil fades the beads of farther batches except the one
+     brought forward. */
   .node-gap, .node-bead, .node-veil { display: none; }
   .brew-map.is-cube .node-gap { display: inline; fill: #fffdf8; stroke: #fffdf8; stroke-width: 8; }
   .brew-map.is-cube .status-ready .node-gap, .brew-map.is-cube .status-fermenting .node-gap { stroke-width: 18; }
-  .brew-map.is-cube .node-bead { display: inline; transition: opacity 0.2s; }
-  .brew-map.is-cube .map-node:is(:hover, :focus-visible, .is-hovered) .node-bead { opacity: 0; }
+  .brew-map.is-cube .node-bead { display: inline; }
   .brew-map.is-cube .node-veil { display: inline; fill: #fffdf8; opacity: calc(1 - var(--fade, 1)); pointer-events: none; }
   .brew-map.is-cube .map-node:is(:hover, :focus-visible, .is-hovered, .is-selected) .node-veil { opacity: 0; }
   .node-label {

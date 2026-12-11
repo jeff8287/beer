@@ -13,6 +13,12 @@ const VIEW_DISTANCE = 1400;
 const CUBE_PADDING = 90;
 // Batch circles are drawn smaller here so close values stay apart.
 export const FLAVOR_SCALE = 0.6;
+// The cube draws its beads at least this many pixels across for a batch of REFERENCE_RADIUS at the zoom that fits
+// the cube, so their pictures stay recognisable on a phone. Bead sizes stay between the two cube scales below.
+const CUBE_BEAD_PIXELS = 34;
+const REFERENCE_RADIUS = 28;
+const MIN_CUBE_SCALE = 0.75;
+const MAX_CUBE_SCALE = 1.6;
 const DEFAULT_ANGLES = { yaw: -0.62, pitch: 0.38 };
 const PITCH_LIMIT = 1.3;
 const TURN_EASE = 0.1;
@@ -63,6 +69,13 @@ function rotationMatrix(yaw: number, pitch: number): Matrix {
   return [[cy, 0, sy], [sp * sy, cp, -sp * cy], [-cp * sy, sp, cp * cy]];
 }
 
+// A label turned by offset from facing the viewer, as a matrix from directions on screen to directions on the label.
+function turnMatrix(offset: { yaw: number; pitch: number }): Matrix {
+  const facing = rotationMatrix(DEFAULT_ANGLES.yaw, DEFAULT_ANGLES.pitch);
+  const turned = rotationMatrix(DEFAULT_ANGLES.yaw + offset.yaw, DEFAULT_ANGLES.pitch + offset.pitch);
+  return facing.map((row) => turned.map((other) => row[0] * other[0] + row[1] * other[1] + row[2] * other[2]));
+}
+
 // The flavor view: batches placed by one, two or three flavor features as a strip, a scatter plot or a rotatable cube.
 export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   let axes: Axis[] = [];
@@ -78,6 +91,8 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
   let hasSpun = false;
   // How much the map shrinks batch circles at the current zoom, so shadows match the circles above them.
   let symbolScale = 1;
+  // Size of the cube's beads relative to the batch circles of the force layouts.
+  let cubeScale = MIN_CUBE_SCALE;
   let drawnKey = '';
   let focused: NodeView | null = null;
   let focusParts: FocusParts | null = null;
@@ -265,7 +280,7 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       layer.append(shadow);
       cubeParts.push(() => {
         const foot = toScreen({ x: point.x, y: -R, z: point.z });
-        const radius = view.radius * FLAVOR_SCALE * symbolScale * (0.8 + 0.9 * height) * foot.scale;
+        const radius = view.radius * cubeScale * symbolScale * (0.8 + 0.9 * height) * foot.scale;
         shadow.setAttribute('cx', foot.x.toFixed(1));
         shadow.setAttribute('cy', foot.y.toFixed(1));
         shadow.setAttribute('rx', radius.toFixed(1));
@@ -388,7 +403,15 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
       const point = points.get(view);
       if (!point) return placements.get(view);
       const screen = toScreen(point);
-      return { x: screen.x, y: screen.y, scale: FLAVOR_SCALE * screen.scale, depth: screen.depth };
+      return { x: screen.x, y: screen.y, scale: cubeScale * screen.scale, depth: screen.depth };
+    },
+
+    // Sizes the cube's beads for the zoom that fits the whole view. Returns true when their size changes.
+    fitBeads(fitZoom: number): boolean {
+      const scale = Math.min(MAX_CUBE_SCALE, Math.max(MIN_CUBE_SCALE, CUBE_BEAD_PIXELS / (2 * REFERENCE_RADIUS * fitZoom)));
+      if (Math.abs(scale - cubeScale) < 0.005) return false;
+      cubeScale = scale;
+      return axes.length === 3;
     },
 
     // Shows the stem and axis values of a batch in the cube, or of none. Returns true when that changes.
@@ -420,9 +443,12 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
 
     // How the bead labels are turned, as a matrix from directions on screen to directions on a label.
     labelTurn(): Matrix {
-      const facing = rotationMatrix(DEFAULT_ANGLES.yaw, DEFAULT_ANGLES.pitch);
-      const turned = rotationMatrix(DEFAULT_ANGLES.yaw + labelOffset.yaw, DEFAULT_ANGLES.pitch + labelOffset.pitch);
-      return facing.map((row) => turned.map((other) => row[0] * other[0] + row[1] * other[1] + row[2] * other[2]));
+      return turnMatrix(labelOffset);
+    },
+
+    // A label turned round by yaw from facing the viewer, as the focused bead turns to face front.
+    facingTurn(yaw: number): Matrix {
+      return turnMatrix({ yaw, pitch: 0 });
     },
 
     rotate(yaw: number, pitch: number) {
@@ -432,7 +458,7 @@ export function createFlavor(layer: SVGGElement, reducedMotion: boolean) {
     },
 
     render(scale: number) {
-      const key = angles.yaw.toFixed(4) + ',' + angles.pitch.toFixed(4) + ',' + scale.toFixed(4);
+      const key = [angles.yaw, angles.pitch, scale, cubeScale].map((value) => value.toFixed(4)).join(',');
       if (key === drawnKey) return;
       drawnKey = key;
       symbolScale = scale;

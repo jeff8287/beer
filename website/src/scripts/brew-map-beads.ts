@@ -32,6 +32,16 @@ interface Bead {
   texture: Uint8ClampedArray | null;
 }
 
+// A bead drawn with its own turn instead of the one all the others share.
+export interface FocusBead {
+  image: SVGImageElement;
+  turn: Matrix;
+}
+
+function keyOf(turn: Matrix): string {
+  return turn.flat().map((value) => value.toFixed(3)).join(',');
+}
+
 // turn maps a direction on screen (x right, y up, z towards the viewer) to the same direction on the label.
 function lookup(turn: Matrix): Lookup {
   const count = BEAD_PIXELS * BEAD_PIXELS;
@@ -112,11 +122,19 @@ export function createBeads(entries: { image: SVGImageElement; source: string }[
   const output = context.createImageData(BEAD_PIXELS, BEAD_PIXELS);
   let table: Lookup | null = null;
   let drawnKey = '';
+  let focusImage: SVGImageElement | null = null;
+  let focusTable: Lookup | null = null;
+  let focusKey = '';
   let loading = false;
 
+  function tableFor(bead: Bead): Lookup | null {
+    return bead.image === focusImage ? focusTable : table;
+  }
+
   function drawBead(bead: Bead) {
-    if (!bead.texture || !table) return;
-    paint(output.data, bead.texture, table);
+    const beadTable = tableFor(bead);
+    if (!bead.texture || !beadTable) return;
+    paint(output.data, bead.texture, beadTable);
     context.putImageData(output, 0, 0);
     bead.image.setAttribute('href', canvas.toDataURL('image/jpeg', JPEG_QUALITY));
   }
@@ -132,14 +150,29 @@ export function createBeads(entries: { image: SVGImageElement; source: string }[
   }
 
   return {
-    // Draws every bead with its label turned by turn. Nothing is drawn again while the turn stays the same.
-    draw(turn: Matrix) {
+    // Draws every bead with its label turned by turn, except the focus bead, which has its own turn. A bead is
+    // drawn again only when its turn changes.
+    draw(turn: Matrix, focus: FocusBead | null) {
       if (!loading) load();
-      const key = turn.flat().map((value) => value.toFixed(3)).join(',');
-      if (key === drawnKey) return;
-      drawnKey = key;
-      table = lookup(turn);
-      for (const bead of beads) drawBead(bead);
+      const key = keyOf(turn);
+      const sharedChanged = key !== drawnKey;
+      if (sharedChanged) {
+        drawnKey = key;
+        table = lookup(turn);
+      }
+      const previousFocus = focusImage;
+      const nextKey = focus ? keyOf(focus.turn) : '';
+      const focusChanged = (focus?.image ?? null) !== previousFocus || nextKey !== focusKey;
+      if (focusChanged) {
+        focusImage = focus?.image ?? null;
+        focusKey = nextKey;
+        focusTable = focus ? lookup(focus.turn) : null;
+      }
+      for (const bead of beads) {
+        const isFocus = bead.image === focusImage;
+        const leftFocus = focusChanged && bead.image === previousFocus;
+        if ((isFocus && focusChanged) || (!isFocus && (sharedChanged || leftFocus))) drawBead(bead);
+      }
     },
   };
 }
