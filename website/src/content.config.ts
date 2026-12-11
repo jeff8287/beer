@@ -165,9 +165,8 @@ const recipes = defineCollection({
     thumbnail: z.string().optional(),
     show_body: z.boolean().optional().default(false),
     // Where the body shows on the recipe page. top and bottom keep it inside the collapsed brewing details,
-    // before or after the structured sections. intro shows the part before the body's first heading under
-    // the title, outside the collapsed details, and keeps the rest at the top of the details. A body without
-    // headings is all introduction.
+    // before or after the structured sections. intro shows the body's first paragraph or quote under the
+    // title, outside the collapsed details, and keeps the rest at the top of the details.
     body_position: z.enum(['top', 'bottom', 'intro']).optional().default('top'),
     tags: z.array(z.string()),
   }).superRefine((d, context) => {

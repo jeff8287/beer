@@ -27,15 +27,23 @@ export async function getStaticPaths() {
 const { recipe, familyStyle, familySize } = Astro.props;
 const d = recipe.data;
 const base = import.meta.env.BASE_URL;
-// The recipe body, when shown. With body_position intro, the part before its first heading introduces the
-// drink under the title, and the rest stays in the collapsed brewing details. A body without headings is
-// all introduction. Each part renders through render(), which also resolves the images inside it.
-const bodyHtml = d.show_body ? recipe.rendered?.html ?? '' : '';
-let introEnd = 0;
-if (d.body_position === 'intro') {
-  const firstHeading = bodyHtml.search(/<h[1-6][\s>]/);
-  introEnd = firstHeading === -1 ? bodyHtml.length : firstHeading;
+// Where the first top-level element of rendered HTML ends, such as the first paragraph or quote. Elements
+// with the same tag nested inside it are counted, so a quote inside a quote stays whole.
+function firstBlockEnd(html: string): number {
+  const tag = /<([a-z][a-z0-9]*)/.exec(html)?.[1];
+  let depth = 0;
+  for (const match of html.matchAll(new RegExp('<(/?)' + tag + '[\\s>]', 'g'))) {
+    depth += match[1] ? -1 : 1;
+    if (depth === 0) return html.indexOf('>', match.index) + 1;
+  }
+  return html.length;
 }
+
+// The recipe body, when shown. With body_position intro, the body's first paragraph or quote introduces the
+// drink under the title, and the rest stays in the collapsed brewing details. Each part renders through
+// render(), which also resolves the images inside it.
+const bodyHtml = d.show_body ? recipe.rendered?.html ?? '' : '';
+const introEnd = d.body_position === 'intro' ? firstBlockEnd(bodyHtml) : 0;
 const renderBody = async (html: string) =>
   html.trim() ? (await render({ ...recipe, rendered: { ...recipe.rendered!, html } })).Content : null;
 const Intro = await renderBody(bodyHtml.slice(0, introEnd));
