@@ -78,7 +78,7 @@ YAML frontmatter:
 
 ### ABV / IBU / SRM 자동 계산
 
-frontmatter에 값이 비어 있으면 웹사이트에서 자동 계산됩니다. Codex가 변환 시에도 계산해서 채워주세요:
+frontmatter에 값이 비어 있으면 웹사이트에서 자동 계산됩니다. 에이전트가 변환 시에도 계산해서 채워주세요:
 
 - **ABV** = `(OG - FG) × 131.25` (OG, FG만 있으면 계산 가능)
 - **IBU** = Tinseth 공식 (홉별 `alpha_acid_pct` 필요)
